@@ -30,6 +30,12 @@ MAIL_FROM = os.getenv("MAIL_FROM", "Safe Drive <noreply@yourdomain.com>")
 BUCKET = "profile pictures"
 thread_local = threading.local()
 
+# ---------------- billing constants (must be defined BEFORE any function that uses them as defaults) ----------------
+PLANS = {'card': 30, 'card_tracker': 50}       # rand per child per month (card_tracker = card + tracker together)
+PLAN_DAYS = 30
+FAMILY_TRACKER_PRICE = int(os.getenv('FAMILY_TRACKER_PRICE', '50'))   # CHANGE: tracker for a family member (not a learner)
+PLAN_NAMES = {'card': 'Student card', 'card_tracker': 'Student card + tracker'}
+
 def get_db() -> Client:
     if not hasattr(thread_local, "sb"):
         opts = ClientOptions(postgrest_client_timeout=Timeout(30.0, connect=30.0, read=60.0, write=30.0), schema="public")
@@ -438,6 +444,9 @@ def children_update():
         cur = get_db().table("children").select("plan, paid_until").eq("id", d.get('id')).eq("parent_username", g.current_user).execute().data
         if not cur or not _active(cur[0], True):
             return jsonify({'status': 'error', 'message': 'A tracker needs an active Card + tracker plan (R50 per month).'}), 400
+        # the same tracker ID must not already belong to a family tracker
+        if get_db().table("family_trackers").select("id").eq("tracker_device_id", upd['tracker_device_id']).execute().data:
+            return jsonify({'status': 'error', 'message': 'That tracker ID is already in use.'}), 400
     try:
         r = get_db().table("children").update(upd).eq("id", d.get('id')).eq("parent_username", g.current_user).execute()
     except Exception as e:
@@ -782,6 +791,18 @@ def groups_emergency():
     # TODO: police / roadblock integration once you have a contact
     return jsonify({'status': 'success'})
 
+# ---------------- billing helpers (used by family trackers below) ----------------
+def _now(): return datetime.now(SA_TIMEZONE)
+
+def _dt(s):
+    try: return datetime.fromisoformat(str(s).replace('Z', '+00:00'))
+    except Exception: return None
+
+def _active(ch, tracker=False):
+    pu = _dt(ch.get('paid_until')) if ch.get('paid_until') else None
+    if not pu or not ch.get('plan') or pu <= _now(): return False
+    return ch['plan'] == 'card_tracker' if tracker else True
+
 # ---------------- family circles (phones + trackers) ----------------
 CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
@@ -817,7 +838,7 @@ def _family_tracker_ingest(lid, lat, lng, d):
     if not t: return jsonify({'status': 'ignored'}), 200
     if not _active(t[0]): return jsonify({'status': 'ignored', 'message': 'Tracker plan not active'}), 200
     bat = (d.get('attributes') or {}).get('batteryLevel', d.get('batteryLevel'))
-    _save_location('t:' + t[0]['id'], 'tracker', lat, lng, d.get('speed'), int(float(bat)) if bat is not None else None)
+    _save_location('t:' + str(t[0]['id']), 'tracker', lat, lng, d.get('speed'), int(float(bat)) if bat is not None else None)
     return jsonify({'status': 'success'})
 
 @app.route('/api/family/create', methods=['POST', 'OPTIONS'])
@@ -825,6 +846,7 @@ def _family_tracker_ingest(lid, lat, lng, d):
 def family_create():
     name = re.sub(r'\s+', ' ', (request.json or {}).get('name', '').strip())[:60]
     if len(name) < 2: return jsonify({'status': 'error', 'message': 'Give your family a name.'}), 400
+    r = None
     for _ in range(6):
         code = ''.join(secrets.choice(CODE_CHARS) for _ in range(6))
         try:
@@ -904,7 +926,7 @@ def family_tracker_delete():
     t = get_db().table("family_trackers").select("id, family_id").eq("id", (request.json or {}).get('id')).execute().data
     if not t or not _fam_member(t[0]['family_id'], g.current_user): return jsonify({'status': 'error'}), 403
     get_db().table("family_trackers").delete().eq("id", t[0]['id']).execute()
-    get_db().table("family_locations").delete().eq("key", 't:' + t[0]['id']).execute()
+    get_db().table("family_locations").delete().eq("key", 't:' + str(t[0]['id'])).execute()
     return jsonify({'status': 'success'})
 
 @app.route('/api/family/ping', methods=['POST', 'OPTIONS'])
@@ -932,7 +954,7 @@ def family_map():
     mem = get_db().table("family_members").select("family_id, username, share_location").in_("family_id", fids).execute().data or []
     us = {u['username']: u for u in (get_db().table("users").select("username, name, photo").in_("username", list({m['username'] for m in mem})).execute().data or [])}
     trs = get_db().table("family_trackers").select("*").in_("family_id", fids).execute().data or []
-    keys = ['u:' + m['username'] for m in mem if m['share_location']] + ['t:' + t['id'] for t in trs if _active(t)]
+    keys = ['u:' + m['username'] for m in mem if m['share_location']] + ['t:' + str(t['id']) for t in trs if _active(t)]
     locs = {l['key']: l for l in (get_db().table("family_locations").select("*").in_("key", keys).execute().data or [])} if keys else {}
     out, seen = [], set()
     for m in mem:
@@ -943,28 +965,12 @@ def family_map():
                     "sharing": m['share_location'], "location": locs.get(k) if m['share_location'] else None,
                     "note": None if m['share_location'] else 'Not sharing their location'})
     for t in trs:
-        act = _active(t)
-        out.append({"key": 't:' + t['id'], "kind": "tracker", "name": t['name'], "photo": t.get('photo'), "family": fams.get(t['family_id']),
-                    "sharing": True, "location": locs.get('t:' + t['id']) if act else None, "note": None if act else 'Tracker not active'})
+        act = _active(t); tk = 't:' + str(t['id'])
+        out.append({"key": tk, "kind": "tracker", "name": t['name'], "photo": t.get('photo'), "family": fams.get(t['family_id']),
+                    "sharing": True, "location": locs.get(tk) if act else None, "note": None if act else 'Tracker not active'})
     return jsonify({'status': 'success', 'people': out})
 
 # ---------------- billing, student cards, printing ----------------
-PLANS = {'card': 30, 'card_tracker': 50}       # rand per child per month (card_tracker = card + tracker together)
-PLAN_DAYS = 30
-FAMILY_TRACKER_PRICE = int(os.getenv('FAMILY_TRACKER_PRICE', '50'))   # CHANGE: tracker for a family member (not a learner)
-PLAN_NAMES = {'card': 'Student card', 'card_tracker': 'Student card + tracker'}
-
-def _now(): return datetime.now(SA_TIMEZONE)
-
-def _dt(s):
-    try: return datetime.fromisoformat(str(s).replace('Z', '+00:00'))
-    except Exception: return None
-
-def _active(ch, tracker=False):
-    pu = _dt(ch.get('paid_until')) if ch.get('paid_until') else None
-    if not pu or not ch.get('plan') or pu <= _now(): return False
-    return ch['plan'] == 'card_tracker' if tracker else True
-
 def _print_state(child_ids):
     if not child_ids: return {}
     rows = get_db().table("card_print_requests").select("child_id, status, printed_at, requested_at").in_("child_id", child_ids).order("requested_at", desc=True).execute().data or []
@@ -1146,7 +1152,6 @@ def admin_set_plan():
     if d.get('plan') not in PLANS: return jsonify({'status': 'error', 'message': 'Bad plan'}), 400
     _extend(d.get('child_id'), d['plan'], max(1, min(int(d.get('days') or 30), 366)))
     return jsonify({'status': 'success'})
-
 
 @app.route('/api/admin/users', methods=['GET', 'POST', 'OPTIONS'])
 @require_auth
