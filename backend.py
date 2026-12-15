@@ -1,4 +1,4 @@
-import os, re, math, time, base64, secrets, threading, hashlib, urllib.parse, html as htmllib
+import os, re, math, time, base64, secrets, threading, hashlib, hmac, urllib.parse, html as htmllib
 import bcrypt, resend
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -28,13 +28,12 @@ SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY")
 resend.api_key = os.environ.get("RESEND_API_KEY")
 MAIL_FROM = os.getenv("MAIL_FROM", "Safe Drive <noreply@yourdomain.com>")
 BUCKET = "profile pictures"
-thread_local = threading.local()
-
-# ---------------- billing constants (must be defined BEFORE any function that uses them as defaults) ----------------
 PLANS = {'card': 30, 'card_tracker': 50}       # rand per child per month (card_tracker = card + tracker together)
 PLAN_DAYS = 30
-FAMILY_TRACKER_PRICE = int(os.getenv('FAMILY_TRACKER_PRICE', '50'))   # CHANGE: tracker for a family member (not a learner)
+FAMILY_TRACKER_PRICE = int(os.getenv('FAMILY_TRACKER_PRICE', '50'))
 PLAN_NAMES = {'card': 'Student card', 'card_tracker': 'Student card + tracker'}
+CARD_SECRET = os.getenv('CARD_SECRET') or hashlib.sha256((SUPABASE_KEY or 'x').encode()).hexdigest()   # signs the live phone card
+thread_local = threading.local()
 
 def get_db() -> Client:
     if not hasattr(thread_local, "sb"):
@@ -191,7 +190,7 @@ def login():
 @app.route('/api/<role>/signup', methods=['POST', 'OPTIONS'])
 def signup(role):
     if request.method == 'OPTIONS': return jsonify({'status': 'ok'}), 200
-    if role not in ('general', 'principal'): abort(404)   # never allow admin signup
+    if role != 'general': abort(404)   # schools/stations are created by Safe Drive staff only
     try:
         d = request.json or {}
         u = d.get('username', '').lower().strip()
@@ -444,7 +443,6 @@ def children_update():
         cur = get_db().table("children").select("plan, paid_until").eq("id", d.get('id')).eq("parent_username", g.current_user).execute().data
         if not cur or not _active(cur[0], True):
             return jsonify({'status': 'error', 'message': 'A tracker needs an active Card + tracker plan (R50 per month).'}), 400
-        # the same tracker ID must not already belong to a family tracker
         if get_db().table("family_trackers").select("id").eq("tracker_device_id", upd['tracker_device_id']).execute().data:
             return jsonify({'status': 'error', 'message': 'That tracker ID is already in use.'}), 400
     try:
@@ -495,8 +493,9 @@ def get_child_location():
 
 # ---------------- school station ----------------
 def _my_codes():
-    r = get_db().table("schools").select("school_code").eq("principal_username", g.current_user).execute()
-    return [s['school_code'] for s in (r.data or [])]
+    a = get_db().table("schools").select("school_code").eq("principal_username", g.current_user).execute().data or []
+    c = get_db().table("school_staff").select("school_code").eq("username", g.current_user).execute().data or []
+    return list({x['school_code'] for x in a + c})
 
 @app.route('/api/station/roster', methods=['POST', 'OPTIONS'])
 @require_auth
@@ -504,7 +503,7 @@ def _my_codes():
 def station_roster():
     codes = _my_codes()
     if not codes: return jsonify({'status': 'success', 'children': []})
-    r = get_db().table("children").select("id, name, surname, grade, photo, school_code").in_("school_code", codes).order("name").execute()
+    r = get_db().table("children").select("id, name, surname, grade, photo, school_code").in_("school_code", codes).eq("verify_status", "verified").order("name").execute()
     return jsonify({'status': 'success', 'children': r.data or []})
 
 @app.route('/api/station/logs', methods=['POST', 'OPTIONS'])
@@ -516,19 +515,41 @@ def station_logs():
     r = get_db().table("arrivals").select("id, child_name, status, photo_url, timestamp").in_("school_code", codes).order("timestamp", desc=True).limit(200).execute()
     return jsonify({'status': 'success', 'logs': r.data or []})
 
+def _card_sig(cid, ts):
+    return hmac.new(CARD_SECRET.encode(), f"{cid}.{ts}".encode(), hashlib.sha256).hexdigest()[:20]
+
+def _child_from_code(code):
+    """Live phone card = SDC.<child>.<time>.<signature> (valid ~90 s). Printed card = static qr_token."""
+    if code.startswith('SDC.'):
+        parts = code.split('.')
+        if len(parts) != 4 or not parts[2].isdigit(): return None, 'Not a Safe Drive card.'
+        _, cid, ts, sig = parts
+        if not hmac.compare_digest(sig, _card_sig(cid, ts)): return None, 'Invalid card.'
+        age = time.time() - int(ts)
+        if age > 90 or age < -15: return None, 'Code expired. Ask the parent to refresh the card on the phone.'
+        r = get_db().table("children").select("*").eq("id", cid).execute().data
+    else:
+        r = get_db().table("children").select("*").eq("qr_token", code).execute().data
+    return (r[0], None) if r else (None, 'Unknown card.')
+
 @app.route('/api/principal/scan_attendance', methods=['POST', 'OPTIONS'])
 @require_auth
 @require_role('principal')
 def station_scan():
     d = request.json or {}
     status = 'DISMISSED' if str(d.get('status', '')).upper().startswith(('DISMISS', 'SCHOOL OUT')) else 'ARRIVED'
-    c = get_db().table("children").select("*").eq("qr_token", str(d.get('qr_token', ''))).execute()
-    if not c.data: return jsonify({'status': 'error', 'message': 'Unknown card.'}), 404
-    ch = c.data[0]
+    ch, err = _child_from_code(str(d.get('qr_token', '')))
+    if err: return jsonify({'status': 'error', 'message': err}), 400
     if ch['school_code'] not in _my_codes():
         return jsonify({'status': 'error', 'message': 'This child is not registered at your school.'}), 403
+    if ch.get('verify_status') != 'verified':
+        return jsonify({'status': 'error', 'message': f"{ch['name']}: not confirmed by Safe Drive staff yet."}), 403
     if not _active(ch):
         return jsonify({'status': 'error', 'message': f"{ch['name']}: card is not active (unpaid)."}), 402
+    last = get_db().table("arrivals").select("status, timestamp").eq("child_id", ch['id']).order("timestamp", desc=True).limit(1).execute().data
+    if last and last[0]['status'] == status and _dt(last[0]['timestamp']) and (_now() - _dt(last[0]['timestamp'])).total_seconds() < 120:
+        return jsonify({'status': 'success', 'student_name': f"{ch['name']} {ch['surname']}", 'attendance_status': status,
+                        'child_photo': ch.get('verified_photo') or ch.get('photo'), 'note': 'Already recorded'})
     photo = None
     try: photo = _upload_data_url(d.get('photo'), "scan")
     except Exception as e: print("scan photo:", e)
@@ -538,7 +559,7 @@ def station_scan():
     word = "has arrived at school" if status == 'ARRIVED' else "has been dismissed from school"
     if ch.get('notify_school', True):
         notify_parent(ch['parent_username'], f"{ch['name']} {word}", f"<b>{_h(full)}</b> {word}.", photo)
-    return jsonify({'status': 'success', 'student_name': full, 'attendance_status': status})
+    return jsonify({'status': 'success', 'student_name': full, 'attendance_status': status, 'child_photo': ch.get('verified_photo') or ch.get('photo')})
 
 @app.route('/api/principal/school_out', methods=['POST', 'OPTIONS'])
 @require_auth
@@ -791,18 +812,6 @@ def groups_emergency():
     # TODO: police / roadblock integration once you have a contact
     return jsonify({'status': 'success'})
 
-# ---------------- billing helpers (used by family trackers below) ----------------
-def _now(): return datetime.now(SA_TIMEZONE)
-
-def _dt(s):
-    try: return datetime.fromisoformat(str(s).replace('Z', '+00:00'))
-    except Exception: return None
-
-def _active(ch, tracker=False):
-    pu = _dt(ch.get('paid_until')) if ch.get('paid_until') else None
-    if not pu or not ch.get('plan') or pu <= _now(): return False
-    return ch['plan'] == 'card_tracker' if tracker else True
-
 # ---------------- family circles (phones + trackers) ----------------
 CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
@@ -965,12 +974,24 @@ def family_map():
                     "sharing": m['share_location'], "location": locs.get(k) if m['share_location'] else None,
                     "note": None if m['share_location'] else 'Not sharing their location'})
     for t in trs:
-        act = _active(t); tk = 't:' + str(t['id'])
-        out.append({"key": tk, "kind": "tracker", "name": t['name'], "photo": t.get('photo'), "family": fams.get(t['family_id']),
-                    "sharing": True, "location": locs.get(tk) if act else None, "note": None if act else 'Tracker not active'})
+        act = _active(t)
+        out.append({"key": 't:' + str(t['id']), "kind": "tracker", "name": t['name'], "photo": t.get('photo'), "family": fams.get(t['family_id']),
+                    "sharing": True, "location": locs.get('t:' + str(t['id'])) if act else None, "note": None if act else 'Tracker not active'})
     return jsonify({'status': 'success', 'people': out})
 
 # ---------------- billing, student cards, printing ----------------
+
+def _now(): return datetime.now(SA_TIMEZONE)
+
+def _dt(s):
+    try: return datetime.fromisoformat(str(s).replace('Z', '+00:00'))
+    except Exception: return None
+
+def _active(ch, tracker=False):
+    pu = _dt(ch.get('paid_until')) if ch.get('paid_until') else None
+    if not pu or not ch.get('plan') or pu <= _now(): return False
+    return ch['plan'] == 'card_tracker' if tracker else True
+
 def _print_state(child_ids):
     if not child_ids: return {}
     rows = get_db().table("card_print_requests").select("child_id, status, printed_at, requested_at").in_("child_id", child_ids).order("requested_at", desc=True).execute().data or []
@@ -1018,8 +1039,9 @@ def billing_checkout():
             clean.append({"tracker_id": t[0]['id'], "name": t[0]['name'], "plan": "tracker", "amount": FAMILY_TRACKER_PRICE}); total += FAMILY_TRACKER_PRICE
             continue
         plan = it.get('plan')
-        c = get_db().table("children").select("id, name").eq("id", it.get('child_id')).eq("parent_username", g.current_user).execute().data
+        c = get_db().table("children").select("id, name, verify_status").eq("id", it.get('child_id')).eq("parent_username", g.current_user).execute().data
         if plan not in PLANS or not c: return jsonify({'status': 'error', 'message': 'Invalid selection.'}), 400
+        if c[0].get('verify_status') != 'verified': return jsonify({'status': 'error', 'message': f"Wait until the school confirms {c[0]['name']} before paying."}), 400
         clean.append({"child_id": c[0]['id'], "name": c[0]['name'], "plan": plan, "amount": PLANS[plan]}); total += PLANS[plan]
     if not clean: return jsonify({'status': 'error', 'message': 'Choose at least one child.'}), 400
     ref = 'SD-' + secrets.token_hex(4).upper()
@@ -1061,6 +1083,47 @@ def cards_list():
         k['active'] = _active(k); k['print_status'] = ps.get(k['id'], {}).get('status', 'none'); k['printed_at'] = ps.get(k['id'], {}).get('printed_at')
     return jsonify({'status': 'success', 'children': kids})
 
+@app.route('/api/cards/live', methods=['POST', 'OPTIONS'])
+@require_auth
+@require_role('general')
+def cards_live():
+    c = get_db().table("children").select("*").eq("id", (request.json or {}).get('child_id')).eq("parent_username", g.current_user).execute().data
+    if not c: return jsonify({'status': 'error', 'message': 'Not found.'}), 404
+    c = c[0]
+    if c.get('verify_status') != 'verified': return jsonify({'status': 'error', 'message': 'The school has not confirmed your child yet.'}), 403
+    if not _active(c): return jsonify({'status': 'error', 'message': 'The card is not active. Please pay first.'}), 402
+    ts = int(time.time())
+    return jsonify({'status': 'success', 'code': f"SDC.{c['id']}.{ts}.{_card_sig(c['id'], ts)}", 'expires_in': 30})
+
+@app.route('/api/station/pending', methods=['POST', 'OPTIONS'])
+@require_auth
+@require_role('principal')
+def station_pending():
+    codes = _my_codes()
+    if not codes: return jsonify({'status': 'success', 'children': []})
+    kids = get_db().table("children").select("id, name, surname, grade, id_last4, photo, parent_username, school_code, created_at").in_("school_code", codes).eq("verify_status", "pending").order("created_at").execute().data or []
+    ps = {u['username']: u for u in (get_db().table("users").select("username, name, email").in_("username", list({k['parent_username'] for k in kids})).execute().data or [])} if kids else {}
+    for k in kids: k['parent'] = ps.get(k['parent_username'], {})
+    return jsonify({'status': 'success', 'children': kids})
+
+@app.route('/api/station/verify', methods=['POST', 'OPTIONS'])
+@require_auth
+@require_role('principal')
+def station_verify():
+    d = request.json or {}
+    c = get_db().table("children").select("*").eq("id", d.get('child_id')).execute().data
+    if not c or c[0]['school_code'] not in _my_codes(): return jsonify({'status': 'error', 'message': 'Not your school.'}), 403
+    c = c[0]
+    if d.get('approve'):
+        if not d.get('photo'): return jsonify({'status': 'error', 'message': 'Take a photo of the learner to verify them.'}), 400
+        url = _upload_data_url(d['photo'], "verified")
+        get_db().table("children").update({"verify_status": "verified", "verified_by": g.current_user, "verified_at": current_sa_time(), "verified_photo": url}).eq("id", c['id']).execute()
+        notify_parent(c['parent_username'], f"{c['name']} is confirmed", f"Safe Drive staff confirmed <b>{_h(c['name'])}</b> at {_h(c.get('school_name'))}. You can now activate the student card.", url)
+    else:
+        get_db().table("children").update({"verify_status": "declined", "verified_by": g.current_user, "verified_at": current_sa_time()}).eq("id", c['id']).execute()
+        notify_parent(c['parent_username'], f"{c['name']} was not confirmed", f"Safe Drive staff could not confirm <b>{_h(c['name'])}</b> at {_h(c.get('school_name'))}.")
+    return jsonify({'status': 'success'})
+
 @app.route('/api/cards/print', methods=['POST', 'OPTIONS'])
 @require_auth
 @require_role('general')
@@ -1093,6 +1156,32 @@ def cards_request_reprint():
     return jsonify({'status': 'success', 'message': 'Request sent. An admin will review it.'})
 
 # ---------------- admin ----------------
+@app.route('/api/admin/stations/create', methods=['POST', 'OPTIONS'])
+@require_auth
+@require_role('admin')
+def admin_create_station():
+    d = request.json or {}
+    u = d.get('username', '').strip().lower(); pw = d.get('password', '')
+    sc = re.sub(r'\s+', '', str(d.get('school_code', ''))).upper(); sn = d.get('school_name', '').strip()
+    if not re.fullmatch(r'[a-z0-9_.\-]{3,30}', u) or len(pw) < 8 or not re.fullmatch(r'[A-Z0-9\-]{3,20}', sc) or not sn:
+        return jsonify({'status': 'error', 'message': 'Check: username, password (8+), school name and code (3-20 letters/numbers).'}), 400
+    if get_db().table("users").select("username").eq("username", u).execute().data or get_db().table("admins").select("username").eq("username", u).execute().data:
+        return jsonify({'status': 'error', 'message': 'Username already exists.'}), 400
+    get_db().table("users").insert({"username": u, "password": bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode(), "name": d.get('name', '').strip() or u,
+        "email": d.get('email', '').strip(), "role": "principal", "school_code": sc, "terms_accepted_at": current_sa_time(), "terms_version": "staff"}).execute()
+    if not get_db().table("schools").select("school_code").eq("school_code", sc).execute().data:
+        get_db().table("schools").insert({"school_code": sc, "school_name": sn, "principal_username": u}).execute()
+    get_db().table("school_staff").upsert({"username": u, "school_code": sc}).execute()
+    return jsonify({'status': 'success'})
+
+@app.route('/api/admin/children/verify', methods=['POST', 'OPTIONS'])
+@require_auth
+@require_role('admin')
+def admin_verify_child():
+    d = request.json or {}
+    get_db().table("children").update({"verify_status": "verified" if d.get('approve') else "declined", "verified_by": g.current_user, "verified_at": current_sa_time()}).eq("id", d.get('child_id')).execute()
+    return jsonify({'status': 'success'})
+
 @app.route('/api/admin/overview', methods=['POST', 'OPTIONS'])
 @require_auth
 @require_role('admin')
@@ -1153,6 +1242,7 @@ def admin_set_plan():
     _extend(d.get('child_id'), d['plan'], max(1, min(int(d.get('days') or 30), 366)))
     return jsonify({'status': 'success'})
 
+
 @app.route('/api/admin/users', methods=['GET', 'POST', 'OPTIONS'])
 @require_auth
 @require_role('admin')
@@ -1162,9 +1252,10 @@ def admin_get_users():
         schools = get_db().table("schools").select("school_code, school_name, principal_username").execute().data or []
         by_p = {s['principal_username']: s for s in schools}
         stations = []
+        by_c = {s['school_code']: s for s in schools}
         for p in [u for u in users if u['role'] == 'principal']:
-            p = dict(p); p['school_name'] = by_p.get(p['username'], {}).get('school_name', 'N/A'); stations.append(p)
-        kids = get_db().table("children").select("id, name, surname, grade, school_name, parent_username, tracker_device_id, plan, paid_until, created_at").execute().data or []
+            p = dict(p); p['school_name'] = by_c.get(p.get('school_code'), by_p.get(p['username'], {})).get('school_name', 'N/A'); stations.append(p)
+        kids = get_db().table("children").select("id, name, surname, grade, school_name, parent_username, tracker_device_id, plan, paid_until, verify_status, created_at").execute().data or []
         return jsonify({'status': 'success', 'principals': stations,
                         'general_users': [u for u in users if u['role'] == 'general'], 'children': kids,
                         'communities': get_db().table("communities").select("id, name, town, province, created_by, created_at").execute().data or []})
