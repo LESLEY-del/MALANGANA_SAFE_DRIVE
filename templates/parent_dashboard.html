@@ -121,9 +121,11 @@ html.light .m{background:#fff;color:#111b21}html.light .m.me{background:#d9fdd3}
 <div class="g2"><button class="b g" onclick="hide('mEdit')">Close</button><button class="b" onclick="saveKid()">Save</button></div>
 <button class="b d" style="width:100%;margin-top:10px" onclick="delKid()">Remove child</button></div></div>
 
-<div class="md" id="mCard"><div class="mb"><div class="card"><img id="cI"><h3 id="cN"></h3><div id="cS" style="font-size:12px;opacity:.8"></div></div>
-<p class="mut" id="cSt" style="margin:12px 0;text-align:center"></p>
-<div class="g2"><button class="b g" onclick="hide('mCard')">Close</button><button class="b" id="cRe" style="display:none" onclick="reprint()">Request reprint</button></div></div></div>
+<div class="md" id="mCard" style="padding:0"><div class="mb" style="max-width:none;width:100%;height:100%;max-height:none;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#052e16">
+<div class="card" style="width:100%;max-width:340px;background:#fff;color:#111;padding:18px">
+<div style="font-weight:900;color:#0f9d58;letter-spacing:1px;font-size:13px">SAFE DRIVE · STUDENT CARD</div><img id="cI" style="width:90px;height:90px;margin-top:10px"><h2 id="cN" style="margin-top:4px"></h2><div id="cS" style="font-size:13px;color:#555"></div>
+<div id="qr" style="margin-top:12px"></div><div style="font-size:11px;color:#777;margin-top:8px">The code changes every 30 seconds. Show this screen to the staff.</div></div>
+<button class="b" style="width:100%;max-width:340px" onclick="closeCard()">Close</button></div></div>
 <div class="md" id="mPay"><div class="mb"><h3>Activate student cards</h3><p class="mut" style="margin-bottom:10px">Student card: R30 per month. Student card with tracker: R50 per month in total.</p>
 <div id="payRows"></div><div style="display:flex;justify-content:space-between;padding:12px 0"><b>Total</b><b id="payTot">R0</b></div><div id="payInfo" class="mut" style="margin:6px 0"></div>
 <div class="g2"><button class="b g" onclick="hide('mPay')">Close</button><button class="b" onclick="payNow()">Pay now</button></div></div></div>
@@ -173,30 +175,35 @@ function logout(){sessionStorage.clear();location.replace('login.html')}
 /* ---- children ---- */
 let kids=[],cur=null,school=null;
 const PN={card:'Student card',card_tracker:'Card + tracker'},PRICE={card:30,card_tracker:50},fd=t=>new Date(t).toLocaleDateString();
-function pstat(k){return {requested:'Ready to print at a Safe Drive printing station.',printed:'Printed on '+(k.printed_at?fd(k.printed_at):'')+'. Request a reprint if it is lost.',reprint_pending:'Reprint waiting for admin approval.',rejected:'Reprint was declined. You can ask again.'}[k.print_status]||''}
+function pstat(k){return ''}
+const vstat=k=>k.verify_status==='declined'?'<div class="tag" style="color:#ef4444">The school declined this registration. Remove the child and check the details.</div>':'<div class="tag" style="color:#f59e0b">Waiting for Safe Drive staff to confirm your child at school. You can pay once they are confirmed.</div>';
 async function loadKids(){const d=await api('/api/children/list');kids=d.children||[];
- $('kl').innerHTML=kids.map(k=>`<div class="row"><b>${esc(k.name)} ${esc(k.surname)}</b><div class="mut">${esc(k.school_name)} · Grade ${esc(k.grade||'-')}</div>
- ${k.card_active?`<div class="tag">${PN[k.plan]} · active until ${fd(k.paid_until)}</div><div class="mut">${esc(pstat(k))}</div>`:'<div class="tag" style="color:#f59e0b">Card not active. Pay to activate.</div>'}
- <div class="g2"><button class="b" onclick="openPay('${k.id}')">${k.card_active?'Renew':'Activate card'}</button><button class="b g" onclick="card('${k.id}')">Student card</button></div>
- <button class="b g" style="width:100%;margin-top:8px" onclick="edit('${k.id}')">Settings</button></div>`).join('')||'<div class="row mut">No children yet. Tap "Add child".</div>'}
+ $('kl').innerHTML=kids.map(k=>{const ok=k.verify_status==='verified';return `<div class="row"><b>${esc(k.name)} ${esc(k.surname)}</b><div class="mut">${esc(k.school_name)} · Grade ${esc(k.grade||'-')}</div>
+ ${!ok?vstat(k):(k.card_active?`<div class="tag">${PN[k.plan]} · active until ${fd(k.paid_until)}</div>`:'<div class="tag" style="color:#f59e0b">Card not active. Pay to activate.</div>')}
+ ${ok?`<div class="g2"><button class="b" onclick="openPay('${k.id}')">${k.card_active?'Renew':'Activate card'}</button><button class="b g" onclick="card('${k.id}')">Show student card</button></div>`:''}
+ <button class="b g" style="width:100%;margin-top:8px" onclick="edit('${k.id}')">Settings</button></div>`}).join('')||'<div class="row mut">No children yet. Tap "Add child".</div>'}
 function openAdd(){school=null;['aSch','aN','aS','aI','aG'].forEach(i=>$(i).value='');$('aRes').innerHTML='';show('mAdd')}
 let st;function schSearch(){school=null;clearTimeout(st);st=setTimeout(async()=>{const q=$('aSch').value.trim();if(q.length<2){$('aRes').innerHTML='';return}
  const d=await api('/api/schools/search',{q});$('aRes').innerHTML=(d.schools||[]).map(s=>`<div class="sr" onclick="pick('${esc(s.school_code)}','${esc(s.school_name)}')">${esc(s.school_name)} <span class="mut">(${esc(s.school_code)})</span></div>`).join('')||'<p class="mut">No school found. Ask the school to register as a station.</p>'},300)}
 function pick(c,n){school=c;$('aSch').value=n;$('aRes').innerHTML=''}
 async function addKid(){if(!school)return alert('Pick the school from the list.');
  const d=await api('/api/children/add',{school_code:school,name:$('aN').value,surname:$('aS').value,id_number:$('aI').value,grade:$('aG').value});
- if(d.status!=='success')return alert(d.message||'Could not save.');hide('mAdd');await loadKids();openPay(d.child.id)}
-let cardKid=null;
-function card(id){const k=kids.find(x=>x.id===id);if(!k)return;if(!k.card_active){openPay(k.id);return}cardKid=k;
- $('cI').src=k.photo||'https://ui-avatars.com/api/?background=22c55e&color=fff&name='+encodeURIComponent(k.name);$('cN').textContent=k.name+' '+k.surname;$('cS').textContent=(k.school_name||'')+' · Grade '+(k.grade||'-');
- $('cSt').textContent=pstat(k);$('cRe').style.display=(k.print_status==='printed'||k.print_status==='rejected')?'block':'none';show('mCard')}
+ if(d.status!=='success')return alert(d.message||'Could not save.');hide('mAdd');await loadKids();alert('Saved. Safe Drive staff at the school must confirm your child before you can pay for the card.')}
+let cardKid=null,cardTimer=null,wake=null;
+async function card(id){const k=kids.find(x=>x.id===id);if(!k)return;if(k.verify_status!=='verified')return alert('The school has not confirmed your child yet.');
+ if(!k.card_active){openPay(k.id);return}const ph=k.verified_photo||k.photo;if(!ph)return alert('Add your child\'s photo in Settings first.');
+ cardKid=k;$('cI').src=ph;$('cN').textContent=k.name+' '+k.surname;$('cS').textContent=(k.school_name||'')+' · Grade '+(k.grade||'-');show('mCard');
+ await liveCode();cardTimer=setInterval(liveCode,25000);try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
+async function liveCode(){const d=await api('/api/cards/live',{child_id:cardKid.id});if(d.status!=='success'){closeCard();return alert(d.message||'Card not available.')}
+ $('qr').innerHTML='';new QRCode($('qr'),{text:d.code,width:230,height:230,correctLevel:QRCode.CorrectLevel.M})}
+function closeCard(){clearInterval(cardTimer);hide('mCard');try{wake&&wake.release()}catch(e){}}
 async function reprint(){const r=prompt('Why do you need a new print? (lost, damaged...)');if(!r)return;const d=await api('/api/cards/request_reprint',{child_id:cardKid.id,reason:r});alert(d.message||'Could not send.');hide('mCard');loadKids()}
 function openPay(pre){$('payInfo').textContent='';
- $('payRows').innerHTML=kids.map(k=>{const def=k.id===pre?(k.plan||'card'):(!pre&&!k.card_active?'card':'');
+ $('payRows').innerHTML=kids.filter(k=>k.verify_status==='verified').map(k=>{const def=k.id===pre?(k.plan||'card'):(!pre&&!k.card_active?'card':'');
   return `<div class="pa"><span>${esc(k.name)}<br><small class="mut">${k.card_active?'Active until '+fd(k.paid_until):'Not active'}</small></span>
   <select id="pp-${k.id}" onchange="payTot()" style="width:auto;margin:0"><option value="">Skip</option><option value="card"${def==='card'?' selected':''}>Card R30</option><option value="card_tracker"${def==='card_tracker'?' selected':''}>Card + tracker R50</option></select></div>`}).join('');payTot();show('mPay')}
-function payTot(){let t=0;kids.forEach(k=>t+=PRICE[$('pp-'+k.id).value]||0);$('payTot').textContent='R'+t}
-async function payNow(){const items=kids.map(k=>({child_id:k.id,plan:$('pp-'+k.id).value})).filter(i=>i.plan);if(!items.length)return alert('Choose a plan for at least one child.');startPay(items)}
+function payTot(){let t=0;kids.filter(k=>k.verify_status==='verified').forEach(k=>t+=PRICE[$('pp-'+k.id).value]||0);$('payTot').textContent='R'+t}
+async function payNow(){const items=kids.filter(k=>k.verify_status==='verified').map(k=>({child_id:k.id,plan:$('pp-'+k.id).value})).filter(i=>i.plan);if(!items.length)return alert('Choose a plan for at least one child.');startPay(items)}
 async function startPay(items){const d=await api('/api/billing/checkout',{items});if(d.status!=='success')return alert(d.message||'Could not start payment.');
  if(d.mode==='payfast'){const f=document.createElement('form');f.method='POST';f.action=d.url;d.fields.forEach(([k,v])=>{const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v;f.appendChild(i)});document.body.appendChild(f);f.submit()}
  else if($('mPay').classList.contains('on'))$('payInfo').innerHTML=`<b>Pay R${d.amount} by EFT</b><br>${esc(d.bank_details)}<br>Reference: <b>${esc(d.reference)}</b><br>It switches on once we confirm the payment.`;
