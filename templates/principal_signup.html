@@ -1,528 +1,87 @@
-<!DOCTYPE html> 
-<html lang="en"> 
-<head> 
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Principal Signup | Safe Drive</title> 
-    <style> 
-        :root {
-            --bg: #0f172a;
-            --card: #1e293b;
-            --input: #334155;
-            --accent: #38bdf8;
-            --error: #fb7185;
-            --success: #34d399;
-            --warning: #facc15;
-            --text-main: #f8fafc;
-            --text-dim: #94a3b8;
-        }
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>School Station | Safe Drive</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root{--bg:#0b141a;--card:#111b21;--nav:#202c33;--tx:#e9edef;--mut:#8696a0;--ac:#25D366;--dg:#ef4444;--bd:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--tx);font-family:Inter,sans-serif}
+#top{position:fixed;top:0;left:0;right:0;height:56px;z-index:50;background:var(--nav);display:flex;align-items:center;gap:6px;padding:0 10px}
+#top b{flex:1;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab{background:none;border:0;color:var(--mut);font:700 13px Inter;padding:10px 12px;border-radius:10px;cursor:pointer}.tab.on{color:#fff;background:rgba(255,255,255,.1)}
+.vw{display:none;padding:66px 0 30px}.vw.on{display:block}
+#v-scan{position:fixed;inset:56px 0 0 0;padding:0;background:#000}#reader{position:absolute;inset:0}#reader video{width:100%!important;height:100%!important;object-fit:cover}
+#seg{position:absolute;z-index:5;top:12px;left:50%;transform:translateX(-50%);display:flex;background:rgba(0,0,0,.6);border-radius:30px;padding:4px}
+#seg button{border:0;background:none;color:#fff;font:700 14px Inter;padding:11px 20px;border-radius:26px;cursor:pointer}#seg .on{background:var(--ac);color:#02120a}
+#flip{position:absolute;z-index:5;right:14px;bottom:24px;width:50px;height:50px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:20px}
+#cnt{position:absolute;z-index:5;left:14px;bottom:34px;color:#fff;font-weight:700;text-shadow:0 1px 4px #000}
+#toast{position:absolute;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%) scale(.9);min-width:240px;text-align:center;padding:22px 26px;border-radius:20px;font-weight:800;font-size:20px;opacity:0;pointer-events:none;transition:.2s}
+#toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}#toast.ok{background:var(--ac);color:#02120a}#toast.no{background:var(--dg);color:#fff}#toast small{display:block;font-size:12px;font-weight:600;margin-top:4px}
+.row{display:flex;gap:12px;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--bd)}
+.row img{width:48px;height:48px;border-radius:12px;object-fit:cover;background:#2a3942}.row div{flex:1;min-width:0}.row b{display:block}.row small{color:var(--mut)}.tag{font-weight:800;font-size:11px;color:var(--ac)}
+input{width:calc(100% - 32px);margin:0 16px 12px;background:#2a3942;border:0;color:var(--tx);padding:13px 16px;border-radius:24px;font:15px Inter;outline:0}
+.md{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:100;display:none;align-items:center;justify-content:center;padding:16px}.md.on{display:flex}
+.mb{background:var(--card);border-radius:16px;padding:20px;width:100%;max-width:340px}.b{display:block;width:100%;border:0;border-radius:10px;padding:14px;font:700 14px Inter;cursor:pointer;margin-top:10px;background:#2a3942;color:var(--tx)}.b.r{background:var(--dg);color:#fff}
+.mut{color:var(--mut);padding:20px;text-align:center}
+</style></head><body>
+<div id="top"><b id="nm">Station</b><button class="tab on" data-t="scan">Scan</button><button class="tab" data-t="today">Today</button><button class="tab" data-t="pending">Approve</button><button class="tab" data-t="roster">Learners</button><button class="tab" onclick="show('mMenu')">⋮</button></div>
 
-        body {
-            background: var(--bg);
-            font-family: sans-serif;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-            margin: 0;
-            padding: 20px;
-            color: var(--text-main);
-            box-sizing: border-box;
-        }  
+<div class="vw on" id="v-scan"><div id="reader"></div>
+<div id="seg"><button data-m="ARRIVED" class="on">Arriving</button><button data-m="DISMISSED">Leaving</button></div>
+<div id="cnt"></div><button id="flip" onclick="flip()">⟲</button><div id="toast"></div></div>
+<div class="vw" id="v-today"><div id="tl"></div></div>
+<div class="vw" id="v-pending"><div id="pdl"></div><input type="file" id="vf" accept="image/*" capture="user" hidden></div>
+<div class="vw" id="v-roster"><input id="q" placeholder="Search learner or grade" oninput="drawRoster()"><div id="rl"></div></div>
 
-        .card {
-            background: var(--card);
-            padding: 35px 30px;
-            border-radius: 30px;
-            width: 100%;
-            max-width: 380px;
-            text-align: center;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.4);
-            box-sizing: border-box;
-            position: relative; 
-        }  
+<div class="md" id="mMenu"><div class="mb"><h3>School station</h3>
+<button class="b r" onclick="schoolOut()">📢 School is out (alert all parents)</button><button class="b" onclick="logout()">Log out</button><button class="b" onclick="hide('mMenu')">Close</button></div></div>
 
-        .back-link {
-            position: absolute;
-            top: 25px;
-            left: 25px;
-            color: var(--text-dim);
-            text-decoration: none;
-            font-size: 13px;
-            font-weight: bold;
-            transition: color 0.3s;
-        }
-        .back-link:hover { color: var(--accent); }
-
-        .warning-box {
-            background: rgba(251, 113, 133, 0.1);
-            border: 1px solid rgba(251, 113, 133, 0.3);
-            color: var(--error);
-            font-size: 11px;
-            font-weight: bold;
-            padding: 10px;
-            border-radius: 10px;
-            margin-bottom: 15px;
-            line-height: 1.4;
-        }
-
-        .input-box {
-            width: 100%;
-            background: var(--input);
-            border: 1px solid #475569;
-            padding: 14px;
-            margin: 8px 0;
-            border-radius: 15px;
-            outline: none;
-            color: white;
-            box-sizing: border-box;
-            transition: 0.2s;
-        }  
-        .input-box::placeholder { color: var(--text-dim); }
-        .input-box:focus { border-color: var(--accent); }
-
-        .btn {
-            background: var(--accent);
-            color: #020218;
-            width: 100%;
-            padding: 15px;
-            border-radius: 20px;
-            border: none;
-            cursor: pointer;
-            font-weight: bold;
-            margin-top: 15px;
-            transition: 0.3s;
-            text-transform: uppercase;
-        } 
-        .btn:disabled { background: #475569; cursor: not-allowed; color: #94a3b8; } 
-        
-        .btn-secondary { background: transparent; border: 2px solid var(--text-dim); color: var(--text-main); }
-        .btn-secondary:hover { border-color: var(--error); color: var(--error); }
-
-        .error-text {
-            color: var(--error); 
-            font-size: 11px; 
-            font-weight: 800; 
-            display: none; 
-            margin: -4px 0 10px 0; 
-            text-transform: uppercase;
-            text-align: left;
-            padding-left: 5px;
-        } 
-
-        .consent-label {
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            text-align: left;
-            font-size: 12px;
-            color: var(--text-dim);
-            margin: 15px 5px 5px;
-        }
-        .consent-label input[type="checkbox"] {
-            width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px;
-            accent-color: var(--accent);
-        }
-        .consent-label a { color: var(--accent); }
-
-        .modal-overlay {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(5px);
-        }
-        .modal {
-            background: var(--card); padding: 35px; border-radius: 25px; text-align: center; width: 90%; max-width: 380px; box-shadow: 0 10px 40px rgba(0,0,0,0.8);
-        }
-        .code-input {
-            font-size: 24px; letter-spacing: 8px; text-align: center; font-weight: bold; color: white;
-        }
-
-        .camera-fullscreen {
-            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-            background: #000; z-index: 999; display: none;
-        }
-        #video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-        #canvas { display: none; }
-        
-        .camera-overlay {
-            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            width: 340px; height: 440px; border: 3px dashed rgba(255, 255, 255, 0.4);
-            border-radius: 50%; pointer-events: none; transition: border-color 0.3s ease;
-        }
-
-        .scanning-circle {
-            position: absolute; top: 50%; left: 50%;
-            width: 380px; height: 480px;
-            margin-top: -240px; margin-left: -190px; 
-            border: 4px solid transparent;
-            border-top-color: var(--accent);
-            border-bottom-color: var(--success);
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-            display: none; 
-            box-shadow: 0 0 15px rgba(56, 189, 248, 0.3);
-            pointer-events: none;
-        }
-        @keyframes spin { 100% { transform: rotate(360deg); } }
-
-        .cam-status-box {
-            position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%);
-            background: rgba(15, 23, 42, 0.8); padding: 15px 30px; border-radius: 30px;
-            text-align: center; color: white; font-weight: bold; letter-spacing: 1px;
-            backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1);
-            min-width: 280px;
-        }
-        .cancel-cam-btn {
-            position: absolute; top: 40px; right: 30px;
-            background: rgba(251, 113, 133, 0.2); color: var(--error); border: 1px solid var(--error);
-            padding: 10px 20px; border-radius: 12px; font-weight: bold; cursor: pointer;
-            backdrop-filter: blur(5px); transition: 0.3s;
-        }
-        .cancel-cam-btn:hover { background: var(--error); color: white; }
-
-        .flash-effect { animation: flash 0.4s ease-out forwards; }
-        @keyframes flash {
-            0% { background-color: rgba(255,255,255,0.9); }
-            100% { background-color: transparent; }
-        }
-    </style> 
-</head> 
-<body> 
-    <div class="card"> 
-        <a href="choice.html" class="back-link">&#8592; Back</a>
-
-        <h2 style="letter-spacing: -1px; margin-top: 10px;">PRINCIPAL SIGNUP</h2> 
-        <p style="font-size: 12px; color: var(--text-dim); margin-bottom: 10px;">Register a New Educational Institution</p> 
-        
-        <div class="warning-box">
-            SECURITY WARNING: If you are not a Principal or authorized administrator, please DO NOT register. Providing false information to impersonate school leadership will lead to severe legal consequences.
-        </div>
-         
-        <input type="text" id="name" placeholder="Full Name" class="input-box"> 
-        <input type="text" id="school" placeholder="School Name" class="input-box"> 
-         
-        <input type="text" id="username" placeholder="Create Admin Username" class="input-box"> 
-        <div id="uError" class="error-text">USERNAME ALREADY EXISTS IN THE SYSTEM</div> 
-         
-        <input type="email" id="email" placeholder="Official Email" class="input-box"> 
-        <input type="text" id="school_code" placeholder="Create School Access Code" class="input-box"> 
-        <input type="password" id="password" placeholder="Password" class="input-box"> 
-
-        <label class="consent-label">
-            <input type="checkbox" id="termsCheckbox">
-            <span>I have read and agree to the <a href="terms.html" target="_blank">Terms & Conditions</a> and <a href="privacy.html" target="_blank">Privacy Policy</a>, and confirm the details I've provided are accurate.</span>
-        </label>
-         
-        <button class="btn" id="startScanBtn" disabled>SCAN FACE TO REGISTER</button> 
-    </div> 
-
-    <div id="cameraFullscreen" class="camera-fullscreen">
-        <video id="video" autoplay muted playsinline></video>
-        
-        <div id="camOverlay" class="camera-overlay"></div>
-        <div id="scanningCircle" class="scanning-circle"></div>
-        <canvas id="canvas"></canvas>
-
-        <button id="cancelCamBtn" class="cancel-cam-btn">Cancel</button>
-
-        <div class="cam-status-box">
-            <p id="camStatus" style="margin: 0; font-size: 16px;">Initializing secure camera...</p>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="verifyModal" style="z-index: 1000;">
-        <div class="modal">
-            <h3 style="color: white; margin-top: 0;">Verify Administrator Email</h3>
-            <p style="color: var(--text-dim); font-size: 13px;">Face secured. Enter the 4-digit code sent to your official email to activate your institution.</p>
-            <input type="text" id="vCodeInput" class="input-box code-input" placeholder="0000" maxlength="4" autocomplete="off">
-            <button class="btn" id="verifyBtn">CONFIRM ACTIVATION</button>
-            <button class="btn btn-secondary" id="cancelVerifyBtn" style="margin-top: 10px; padding: 10px;">Cancel</button>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="customAlertModal" style="z-index: 9999;">
-        <div class="modal" style="padding: 30px 25px;">
-            <h3 id="alertTitle" style="color: white; margin-top: 0; text-transform: uppercase; letter-spacing: 1px;">Notice</h3>
-            <p id="alertMessage" style="color: var(--text-main); font-size: 14px; line-height: 1.5; margin: 15px 0 25px;"></p>
-            <button class="btn" id="alertOkBtn" style="padding: 12px;">ACKNOWLEDGE</button>
-        </div>
-    </div>
- 
-    <script> 
-        const startScanBtn = document.getElementById('startScanBtn'); 
-        const uError = document.getElementById('uError'); 
-        const uInput = document.getElementById('username'); 
-        const termsCheckbox = document.getElementById('termsCheckbox');
-
-        const cameraFullscreen = document.getElementById('cameraFullscreen');
-        const video = document.getElementById('video');
-        const canvas = document.getElementById('canvas');
-        const camStatus = document.getElementById('camStatus');
-        const camOverlay = document.getElementById('camOverlay');
-        const scanningCircle = document.getElementById('scanningCircle');
-        const cancelCamBtn = document.getElementById('cancelCamBtn');
-        const verifyModal = document.getElementById('verifyModal');
-
-        let cameraStream = null;
-        let faceImageData = null;
-        let usernameError = false;
-
-        const alertModal = document.getElementById('customAlertModal');
-        const alertTitle = document.getElementById('alertTitle');
-        const alertMessage = document.getElementById('alertMessage');
-        const alertOkBtn = document.getElementById('alertOkBtn');
-        let alertCallback = null;
-
-        function showSystemAlert(title, message, isError = true, callback = null) {
-            alertTitle.innerText = title;
-            alertTitle.style.color = isError ? "var(--error)" : "var(--success)";
-            alertMessage.innerText = message;
-            alertModal.style.display = 'flex';
-            alertCallback = callback;
-        }
-
-        alertOkBtn.addEventListener('click', () => {
-            alertModal.style.display = 'none';
-            if (alertCallback) {
-                alertCallback();
-                alertCallback = null;
-            }
-        });
-
-        cancelCamBtn.addEventListener('click', () => {
-            cameraFullscreen.style.display = 'none';
-            stopCamera();
-        });
-
-        function validateStartBtn() {
-            startScanBtn.disabled = usernameError || !termsCheckbox.checked;
-        }
-
-        termsCheckbox.addEventListener('change', validateStartBtn);
-
-        // Username availability now goes through the backend (service-role
-        // key), matching the other signup pages — direct Supabase reads from
-        // the client stopped returning data once RLS was locked down on
-        // `users`.
-        uInput.addEventListener('input', async () => {
-            const u = uInput.value.trim().toLowerCase();
-            if (u.length < 3) {
-                uError.style.display = 'none';
-                uInput.style.border = "1px solid #475569";
-                usernameError = false;
-                validateStartBtn();
-                return;
-            }
-
-            try {
-                const res = await fetch('/api/check_availability', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ username: u })
-                });
-                const data = await res.json();
-                usernameError = !!data.username_taken;
-            } catch (err) {
-                console.error("Cloud availability check failed");
-                usernameError = false;
-            }
-
-            uError.style.display = usernameError ? 'block' : 'none';
-            uInput.style.border = usernameError ? "2px solid var(--error)" : "1px solid #475569";
-            validateStartBtn();
-        });
- 
-        startScanBtn.addEventListener('click', async () => { 
-            const u = uInput.value.trim().toLowerCase(); 
-            const sc = document.getElementById('school_code').value.trim().toUpperCase(); 
-            const name = document.getElementById('name').value.trim();
-            const school = document.getElementById('school').value.trim();
-            const email = document.getElementById('email').value.trim();
-            const password = document.getElementById('password').value.trim();
- 
-            if(!u || !sc || !name || !school || !email || !password) {
-                return showSystemAlert("Missing Information", "Please fill in all security fields before initiating the face scan.", true);
-            }
-
-            if(!termsCheckbox.checked) {
-                return showSystemAlert("Consent Required", "Please agree to the Terms & Conditions and Privacy Policy to continue.", true);
-            }
- 
-            cameraFullscreen.style.display = 'block';
-            await startCamera();
-            runFaceAutoScan(name, school, u, email, sc, password);
-        }); 
-
-        async function startCamera() {
-            try {
-                cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-                video.srcObject = cameraStream;
-            } catch (err) {
-                camStatus.innerText = "Camera Access Denied!";
-                camStatus.style.color = "var(--error)";
-            }
-        }
-
-        function stopCamera() {
-            if(cameraStream) {
-                cameraStream.getTracks().forEach(track => track.stop());
-            }
-        }
-
-        function runFaceAutoScan(name, school, username, email, school_code, password) {
-            camOverlay.style.borderColor = "rgba(255,255,255,0.4)";
-            scanningCircle.style.display = "none"; 
-            camStatus.style.color = "white";
-
-            camStatus.innerText = "Please position your face within the frame.";
-            
-            setTimeout(() => { 
-                camStatus.innerText = "Move slightly closer to the camera..."; 
-            }, 1500);
-
-            setTimeout(() => { 
-                camStatus.innerText = "Face Detected. Initializing scan..."; 
-                camStatus.style.color = "var(--accent)";
-                scanningCircle.style.display = "block"; 
-            }, 3000);
-
-            setTimeout(() => { 
-                camStatus.innerText = "Identity locked. Hold still..."; 
-                camStatus.style.color = "var(--success)";
-                camOverlay.style.borderColor = "var(--success)";
-            }, 5000);
-
-            setTimeout(() => {
-                camStatus.innerText = "CAPTURING DATA...";
-                captureFrame();
-                
-                cameraFullscreen.classList.add('flash-effect');
-                
-                setTimeout(() => { 
-                    cameraFullscreen.classList.remove('flash-effect');
-                    submitToBackend(name, school, username, email, school_code, password);
-                }, 300);
-            }, 5500);
-        }
-
-        function captureFrame() {
-            const context = canvas.getContext('2d');
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-            faceImageData = canvas.toDataURL('image/jpeg');
-        }
-
-        async function submitToBackend(name, school, u, email, sc, password) {
-            camStatus.innerText = "Encrypting biometric data...";
-            camStatus.style.color = "white";
-
-            const payload = {  
-                name,  
-                school_name: school,  
-                username: u,  
-                email,  
-                school_code: sc,  
-                password,
-                role: 'principal',
-                face_image: faceImageData,
-                terms_accepted: termsCheckbox.checked
-            }; 
-             
-            try { 
-                const res = await fetch('/api/principal/signup', {  
-                    method: 'POST',  
-                    headers: {'Content-Type': 'application/json'},  
-                    body: JSON.stringify(payload)  
-                }); 
-                 
-                const data = await res.json(); 
-                cameraFullscreen.style.display = 'none';
-                stopCamera();
-                 
-                if (data.status === 'pending') { 
-                    verifyModal.style.display = 'flex';
-                    document.getElementById('vCodeInput').focus();
-                } else {  
-                    showSystemAlert("Authentication Error", data.message || "Network authentication error.", true);
-                } 
-            } catch (err) { 
-                showSystemAlert("Protocol Error", "Connection to backend failed. Please ensure the server is running.", true);
-                cameraFullscreen.style.display = 'none';
-                stopCamera();
-            } 
-        }
-
-       document.getElementById('verifyBtn').addEventListener('click', async () => {
-    const code = document.getElementById('vCodeInput').value.trim();
-    const u = uInput.value.trim().toLowerCase(); 
-
-    if(code.length !== 4) {
-        return showSystemAlert("Invalid Format", "Security code must be exactly 4 digits.", true);
-    }
-
-    const vBtn = document.getElementById('verifyBtn');
-    vBtn.innerText = "VERIFYING...";
-    vBtn.disabled = true;
-
-    // FIX: this referenced an undefined "photoData" variable, so the
-    // verification image was silently never sent. faceImageData is what
-    // captureFrame() actually populates.
-    const payload = {
-        username: u,
-        code: code
-    };
-
-    if (typeof faceImageData !== "undefined" && faceImageData) {
-        payload.verification_image = faceImageData;
-    }
-
-    try {
-        const vRes = await fetch('/api/verify-and-save', {  
-            method: 'POST',  
-            headers: {'Content-Type': 'application/json'},  
-            body: JSON.stringify(payload)  
-        }); 
-         
-        const final = await vRes.json(); 
-         
-        if (final.status === 'success') {  
-            const sc = document.getElementById('school_code').value.trim().toUpperCase();
-            showSystemAlert(
-                "Registration Complete!",
-                "Institution Successfully Activated! Your Official School Code is: " + sc,
-                false,
-                () => {
-                    window.location.href = 'login.html';
-                }
-            );
-        } else {  
-            showSystemAlert(
-                "Verification Failed",
-                "Invalid verification code provided. Please try again.",
-                true
-            );
-            vBtn.innerText = "CONFIRM ACTIVATION";  
-            vBtn.disabled = false; 
-        } 
-    } catch (err) {
-        showSystemAlert(
-            "Server Error",
-            "Verification Server Error. Please check your connection.",
-            true
-        );
-        vBtn.innerText = "CONFIRM ACTIVATION";
-        vBtn.disabled = false;
-    }
-});
-
-document.getElementById('cancelVerifyBtn').addEventListener('click', () => {
-    verifyModal.style.display = 'none';
-    showSystemAlert(
-        "Process Terminated",
-        "Registration cancelled. Your institution was not added.",
-        true
-    );
-});
-    </script> 
-</body> 
-</html>
+<script>
+const $=i=>document.getElementById(i),tok=sessionStorage.getItem('authToken');
+if(!tok||sessionStorage.getItem('userRole')!=='principal')location.replace('login.html');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const show=i=>$(i).classList.add('on'),hide=i=>$(i).classList.remove('on');
+$('nm').textContent=sessionStorage.getItem('userName')||'Station';
+async function api(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(b||{})});if(r.status===401)logout();return r.json().catch(()=>({}))}
+function logout(){sessionStorage.clear();location.replace('login.html')}
+let sc=null,busy=false,recent={},facing='user',mode=localStorage.getItem('smode')||'ARRIVED',n=0,roster=[];
+/* tabs */
+document.querySelectorAll('.tab[data-t]').forEach(b=>b.onclick=()=>{const t=b.dataset.t;document.querySelectorAll('.tab[data-t]').forEach(x=>x.classList.toggle('on',x===b));
+ document.querySelectorAll('.vw').forEach(v=>v.classList.remove('on'));$('v-'+t).classList.add('on');
+ t==='scan'?startScan():stopScan();if(t==='today')loadToday();if(t==='roster')loadRoster();if(t==='pending')loadPending()});
+/* mode */
+function setMode(m){mode=m;localStorage.setItem('smode',m);document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m))}
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));setMode(mode);
+/* scanner: reads the whole camera frame, no box to line up */
+async function startScan(){if(sc)return;sc=new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE],verbose:false});
+ try{await sc.start({facingMode:facing},{fps:15,aspectRatio:window.innerHeight/window.innerWidth},onScan,()=>{})}catch(e){sc=null;toast('Allow camera access','no','Then reload this page')}}
+async function stopScan(){if(sc){try{await sc.stop();sc.clear()}catch(e){}sc=null}}
+async function flip(){facing=facing==='user'?'environment':'user';await stopScan();startScan()}
+function snap(){const v=document.querySelector('#reader video');if(!v||!v.videoWidth)return null;const w=Math.min(v.videoWidth,640),h=Math.round(w*v.videoHeight/v.videoWidth),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);return c.toDataURL('image/jpeg',.7)}
+function beep(f){try{const a=new AudioContext(),o=a.createOscillator();o.frequency.value=f;o.connect(a.destination);o.start();o.stop(a.currentTime+.12)}catch(e){}}
+let tt;function toast(a,c,b,p){const t=$('toast');t.className='on '+c;t.innerHTML=(p?`<img src="${esc(p)}" style="width:110px;height:110px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 8px;border:3px solid #fff">`:'')+esc(a)+(b?`<small>${esc(b)}</small>`:'');clearTimeout(tt);tt=setTimeout(()=>t.className='',p?3200:1600)}
+async function onScan(code){const now=Date.now();if(busy||(recent[code]&&now-recent[code]<8000))return;busy=true;recent[code]=now;
+ try{const d=await api('/api/principal/scan_attendance',{qr_token:code,status:mode,photo:snap()});
+  if(d.status==='success'){n++;$('cnt').textContent=n+' scanned';toast(d.student_name,'ok',d.attendance_status==='ARRIVED'?'Arrived. Parent notified.':'Dismissed. Parent notified.',d.child_photo);beep(880)}
+  else{toast(d.message||'Scan failed','no');beep(220)}}catch(e){toast('Network error','no')}
+ setTimeout(()=>busy=false,900)}
+/* lists */
+async function loadToday(){const d=await api('/api/station/logs');$('tl').innerHTML=(d.logs||[]).map(x=>`<div class="row">${x.photo_url?`<img src="${esc(x.photo_url)}">`:'<img>'}<div><b>${esc(x.child_name)}</b><small>${new Date(x.timestamp).toLocaleString()}</small></div><span class="tag">${esc(x.status)}</span></div>`).join('')||'<div class="mut">No scans yet.</div>'}
+async function loadRoster(){const d=await api('/api/station/roster');roster=d.children||[];drawRoster()}
+function drawRoster(){const q=$('q').value.toLowerCase();$('rl').innerHTML=roster.filter(c=>(c.name+' '+c.surname+' '+(c.grade||'')).toLowerCase().includes(q)).map(c=>`<div class="row"><img src="${esc(c.photo||'https://ui-avatars.com/api/?background=22c55e&color=fff&name='+encodeURIComponent(c.name))}"><div><b>${esc(c.name)} ${esc(c.surname)}</b><small>Grade ${esc(c.grade||'-')}</small></div></div>`).join('')||'<div class="mut">No learners registered yet.</div>'}
+async function schoolOut(){if(!confirm('Tell every parent that school is out?'))return;const d=await api('/api/principal/school_out');hide('mMenu');alert(d.status==='success'?`Sent to ${d.notified} parents.`:'Could not send.')}
+/* approvals: staff meet the learner, take a photo, then confirm */
+let vid=null;
+async function loadPending(){const d=await api('/api/station/pending');$('pdl').innerHTML=(d.children||[]).map(c=>`<div class="row"><img src="${esc(c.photo||'https://ui-avatars.com/api/?background=334155&color=fff&name='+encodeURIComponent(c.name))}"><div><b>${esc(c.name)} ${esc(c.surname)}</b><small>Grade ${esc(c.grade||'-')} · ID ends ${esc(c.id_last4||'?')}</small><small>Parent: ${esc((c.parent||{}).name||c.parent_username)}</small></div>
+ <div style="display:flex;flex-direction:column;gap:6px"><button class="b" style="margin:0;background:#22c55e;color:#02120a" onclick="verify('${c.id}')">Verify</button><button class="b r" style="margin:0" onclick="decline('${c.id}')">Decline</button></div></div>`).join('')||'<div class="mut">No learners waiting.</div>'}
+function verify(id){vid=id;$('vf').click()}
+function shrink(f){return new Promise(r=>{const i=new Image();i.onload=()=>{const w=Math.min(640,i.width),h=Math.round(i.height*w/i.width),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(i,0,0,w,h);r(c.toDataURL('image/jpeg',.75))};i.src=URL.createObjectURL(f)})}
+$('vf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const photo=await shrink(f);const d=await api('/api/station/verify',{child_id:vid,approve:true,photo});e.target.value='';alert(d.status==='success'?'Learner confirmed. The parent was told.':(d.message||'Failed'));loadPending()}
+async function decline(id){if(!confirm('Decline? Only decline if this child is NOT a learner at this school.'))return;await api('/api/station/verify',{child_id:id,approve:false});loadPending()}
+/* Handheld barcode/QR scanners type the code like a keyboard and press Enter. Works while the Scan tab is open. */
+let kb='',kt=0;
+document.addEventListener('keydown',e=>{if(!$('v-scan').classList.contains('on')||['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;
+ const n=Date.now();if(n-kt>250)kb='';kt=n;
+ if(e.key==='Enter'){if(kb.length>=16)onScan(kb);kb='';e.preventDefault()}else if(e.key.length===1)kb+=e.key});
+startScan();
+</script></body></html>
