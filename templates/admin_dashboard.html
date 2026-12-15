@@ -25,7 +25,8 @@ input,select{background:#2a3942;border:0;color:var(--tx);padding:12px 14px;borde
 <div class="vw" id="v-prt"><select id="pf" onchange="drawPrt()"><option value="reprint_pending">Needs approval</option><option value="requested">Ready to print</option><option value="printed">Printed</option><option value="">All</option></select><div id="prt"></div></div>
 <div class="vw" id="v-kid"><input id="kq" placeholder="Search child, school or parent" oninput="drawKids()"><div id="kid"></div></div>
 <div class="vw" id="v-par"><input id="pq" placeholder="Search parent" oninput="drawPar()"><div id="par"></div></div>
-<div class="vw" id="v-sta"><div id="sta"></div></div>
+<div class="vw" id="v-sta"><div class="row" style="display:block"><b>Add a staff account for a school</b>
+<input id="sn" placeholder="School name" style="margin-top:10px"><input id="sc" placeholder="School code (letters/numbers, e.g. MALANG01)"><input id="nm" placeholder="Staff full name"><input id="un" placeholder="Username (lowercase)"><input id="em" placeholder="Email"><input id="pw" type="password" placeholder="Password (8+ characters)"><button class="b o" style="width:100%" onclick="mkStation()">Create staff account</button></div><div id="sta"></div></div>
 <div class="vw" id="v-grp"><div id="grp"></div></div>
 <script>
 const $=i=>document.getElementById(i),tok=sessionStorage.getItem('authToken');
@@ -56,7 +57,7 @@ async function decide(id,approve){await api('/api/admin/print/decide',{id,approv
 function drawKids(){const q=$('kq').value.toLowerCase();$('kid').innerHTML=(U.children||[]).filter(k=>(k.name+' '+k.surname+' '+k.school_name+' '+k.parent_username).toLowerCase().includes(q)).map(k=>
  `<div class="row"><div class="m"><b>${esc(k.name)} ${esc(k.surname)}</b><small>${esc(k.school_name)} · Grade ${esc(k.grade||'-')} · parent ${esc(k.parent_username)}</small>
  <small>${active(k)?esc(k.plan)+' until '+fd(k.paid_until):'No active plan'}${k.tracker_device_id?' · tracker '+esc(k.tracker_device_id):''}</small></div>
- <span class="tag ${active(k)?'ok':'wn'}">${active(k)?'active':'inactive'}</span><button class="b g" onclick="setPlan('${k.id}')">Set plan</button></div>`).join('')||empty}
+ <span class="tag ${active(k)?'ok':'wn'}">${active(k)?'active':'inactive'}</span><span class="tag ${k.verify_status==='verified'?'ok':'wn'}">${esc(k.verify_status||'pending')}</span>${k.verify_status!=='verified'?`<button class="b o" onclick="vKid('${k.id}')">Verify</button>`:''}<button class="b g" onclick="setPlan('${k.id}')">Set plan</button></div>`).join('')||empty}
 async function setPlan(id){const p=prompt('Plan: type  card  or  card_tracker');if(!['card','card_tracker'].includes(p))return;const d=prompt('Add how many days? (30 = one month)','30');if(!d)return;
  const r=await api('/api/admin/children/set_plan',{child_id:id,plan:p,days:+d});if(r.status!=='success')alert(r.message||'Failed');load()}
 function drawPar(){const q=$('pq').value.toLowerCase();$('par').innerHTML=(U.general_users||[]).filter(u=>(u.name+u.username+u.email).toLowerCase().includes(q)).map(u=>
@@ -65,5 +66,8 @@ function drawSta(){$('sta').innerHTML=(U.principals||[]).map(u=>`<div class="row
 function drawGrp(){$('grp').innerHTML=(U.communities||[]).map(g=>`<div class="row"><div class="m"><b>${esc(g.name)}</b><small>${esc([g.town,g.province].filter(Boolean).join(', '))} · by ${esc(g.created_by)}</small></div><button class="b r" onclick="delGrp('${g.id}')">Delete</button></div>`).join('')||empty}
 async function delUser(u){if(!confirm('Delete '+u+' and all their children and data? This cannot be undone.'))return;await api('/api/admin/delete_user',{username:u});load()}
 async function delGrp(id){if(!confirm('Delete this group and all its messages?'))return;await api('/api/admin/delete_group',{id});load()}
+async function mkStation(){const b={school_name:$('sn').value,school_code:$('sc').value,name:$('nm').value,username:$('un').value,email:$('em').value,password:$('pw').value};
+ const r=await api('/api/admin/stations/create',b);if(r.status!=='success')return alert(r.message||'Failed');['sn','sc','nm','un','em','pw'].forEach(i=>$(i).value='');load()}
+async function vKid(id){if(!confirm('Mark this child as confirmed without a staff visit?'))return;await api('/api/admin/children/verify',{child_id:id,approve:true});load()}
 load();
 </script></body></html>
