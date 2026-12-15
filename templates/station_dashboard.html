@@ -24,12 +24,13 @@ input{width:calc(100% - 32px);margin:0 16px 12px;background:#2a3942;border:0;col
 .mb{background:var(--card);border-radius:16px;padding:20px;width:100%;max-width:340px}.b{display:block;width:100%;border:0;border-radius:10px;padding:14px;font:700 14px Inter;cursor:pointer;margin-top:10px;background:#2a3942;color:var(--tx)}.b.r{background:var(--dg);color:#fff}
 .mut{color:var(--mut);padding:20px;text-align:center}
 </style></head><body>
-<div id="top"><b id="nm">Station</b><button class="tab on" data-t="scan">Scan</button><button class="tab" data-t="today">Today</button><button class="tab" data-t="roster">Learners</button><button class="tab" onclick="show('mMenu')">⋮</button></div>
+<div id="top"><b id="nm">Station</b><button class="tab on" data-t="scan">Scan</button><button class="tab" data-t="today">Today</button><button class="tab" data-t="pending">Approve</button><button class="tab" data-t="roster">Learners</button><button class="tab" onclick="show('mMenu')">⋮</button></div>
 
 <div class="vw on" id="v-scan"><div id="reader"></div>
 <div id="seg"><button data-m="ARRIVED" class="on">Arriving</button><button data-m="DISMISSED">Leaving</button></div>
 <div id="cnt"></div><button id="flip" onclick="flip()">⟲</button><div id="toast"></div></div>
 <div class="vw" id="v-today"><div id="tl"></div></div>
+<div class="vw" id="v-pending"><div id="pdl"></div><input type="file" id="vf" accept="image/*" capture="user" hidden></div>
 <div class="vw" id="v-roster"><input id="q" placeholder="Search learner or grade" oninput="drawRoster()"><div id="rl"></div></div>
 
 <div class="md" id="mMenu"><div class="mb"><h3>School station</h3>
@@ -47,7 +48,7 @@ let sc=null,busy=false,recent={},facing='user',mode=localStorage.getItem('smode'
 /* tabs */
 document.querySelectorAll('.tab[data-t]').forEach(b=>b.onclick=()=>{const t=b.dataset.t;document.querySelectorAll('.tab[data-t]').forEach(x=>x.classList.toggle('on',x===b));
  document.querySelectorAll('.vw').forEach(v=>v.classList.remove('on'));$('v-'+t).classList.add('on');
- t==='scan'?startScan():stopScan();if(t==='today')loadToday();if(t==='roster')loadRoster()});
+ t==='scan'?startScan():stopScan();if(t==='today')loadToday();if(t==='roster')loadRoster();if(t==='pending')loadPending()});
 /* mode */
 function setMode(m){mode=m;localStorage.setItem('smode',m);document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m))}
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));setMode(mode);
@@ -58,10 +59,10 @@ async function stopScan(){if(sc){try{await sc.stop();sc.clear()}catch(e){}sc=nul
 async function flip(){facing=facing==='user'?'environment':'user';await stopScan();startScan()}
 function snap(){const v=document.querySelector('#reader video');if(!v||!v.videoWidth)return null;const w=Math.min(v.videoWidth,640),h=Math.round(w*v.videoHeight/v.videoWidth),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);return c.toDataURL('image/jpeg',.7)}
 function beep(f){try{const a=new AudioContext(),o=a.createOscillator();o.frequency.value=f;o.connect(a.destination);o.start();o.stop(a.currentTime+.12)}catch(e){}}
-let tt;function toast(a,c,b){const t=$('toast');t.className='on '+c;t.innerHTML=esc(a)+(b?`<small>${esc(b)}</small>`:'');clearTimeout(tt);tt=setTimeout(()=>t.className='',1600)}
+let tt;function toast(a,c,b,p){const t=$('toast');t.className='on '+c;t.innerHTML=(p?`<img src="${esc(p)}" style="width:110px;height:110px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 8px;border:3px solid #fff">`:'')+esc(a)+(b?`<small>${esc(b)}</small>`:'');clearTimeout(tt);tt=setTimeout(()=>t.className='',p?3200:1600)}
 async function onScan(code){const now=Date.now();if(busy||(recent[code]&&now-recent[code]<8000))return;busy=true;recent[code]=now;
  try{const d=await api('/api/principal/scan_attendance',{qr_token:code,status:mode,photo:snap()});
-  if(d.status==='success'){n++;$('cnt').textContent=n+' scanned';toast(d.student_name,'ok',d.attendance_status==='ARRIVED'?'Arrived. Parent notified.':'Dismissed. Parent notified.');beep(880)}
+  if(d.status==='success'){n++;$('cnt').textContent=n+' scanned';toast(d.student_name,'ok',d.attendance_status==='ARRIVED'?'Arrived. Parent notified.':'Dismissed. Parent notified.',d.child_photo);beep(880)}
   else{toast(d.message||'Scan failed','no');beep(220)}}catch(e){toast('Network error','no')}
  setTimeout(()=>busy=false,900)}
 /* lists */
@@ -69,6 +70,14 @@ async function loadToday(){const d=await api('/api/station/logs');$('tl').innerH
 async function loadRoster(){const d=await api('/api/station/roster');roster=d.children||[];drawRoster()}
 function drawRoster(){const q=$('q').value.toLowerCase();$('rl').innerHTML=roster.filter(c=>(c.name+' '+c.surname+' '+(c.grade||'')).toLowerCase().includes(q)).map(c=>`<div class="row"><img src="${esc(c.photo||'https://ui-avatars.com/api/?background=22c55e&color=fff&name='+encodeURIComponent(c.name))}"><div><b>${esc(c.name)} ${esc(c.surname)}</b><small>Grade ${esc(c.grade||'-')}</small></div></div>`).join('')||'<div class="mut">No learners registered yet.</div>'}
 async function schoolOut(){if(!confirm('Tell every parent that school is out?'))return;const d=await api('/api/principal/school_out');hide('mMenu');alert(d.status==='success'?`Sent to ${d.notified} parents.`:'Could not send.')}
+/* approvals: staff meet the learner, take a photo, then confirm */
+let vid=null;
+async function loadPending(){const d=await api('/api/station/pending');$('pdl').innerHTML=(d.children||[]).map(c=>`<div class="row"><img src="${esc(c.photo||'https://ui-avatars.com/api/?background=334155&color=fff&name='+encodeURIComponent(c.name))}"><div><b>${esc(c.name)} ${esc(c.surname)}</b><small>Grade ${esc(c.grade||'-')} · ID ends ${esc(c.id_last4||'?')}</small><small>Parent: ${esc((c.parent||{}).name||c.parent_username)}</small></div>
+ <div style="display:flex;flex-direction:column;gap:6px"><button class="b" style="margin:0;background:#22c55e;color:#02120a" onclick="verify('${c.id}')">Verify</button><button class="b r" style="margin:0" onclick="decline('${c.id}')">Decline</button></div></div>`).join('')||'<div class="mut">No learners waiting.</div>'}
+function verify(id){vid=id;$('vf').click()}
+function shrink(f){return new Promise(r=>{const i=new Image();i.onload=()=>{const w=Math.min(640,i.width),h=Math.round(i.height*w/i.width),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(i,0,0,w,h);r(c.toDataURL('image/jpeg',.75))};i.src=URL.createObjectURL(f)})}
+$('vf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const photo=await shrink(f);const d=await api('/api/station/verify',{child_id:vid,approve:true,photo});e.target.value='';alert(d.status==='success'?'Learner confirmed. The parent was told.':(d.message||'Failed'));loadPending()}
+async function decline(id){if(!confirm('Decline? Only decline if this child is NOT a learner at this school.'))return;await api('/api/station/verify',{child_id:id,approve:false});loadPending()}
 /* Handheld barcode/QR scanners type the code like a keyboard and press Enter. Works while the Scan tab is open. */
 let kb='',kt=0;
 document.addEventListener('keydown',e=>{if(!$('v-scan').classList.contains('on')||['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;
