@@ -409,12 +409,20 @@ def children_add():
     idn = re.sub(r'\D', '', str(d.get('id_number', '')))
     if not name or not surname or len(idn) < 6:
         return jsonify({'status': 'error', 'message': 'Name, surname and ID number are required.'}), 400
-    sc = str(d.get('school_code', '')).strip().upper()
-    s = get_db().table("schools").select("school_code, school_name").eq("school_code", sc).execute()
-    if not s.data:
+    raw = str(d.get('school_code', '')).strip()
+    row = None
+    for cand in (raw, raw.upper()):                      # exact first, then UPPERCASE
+        r = get_db().table("schools").select("school_code, school_name").eq("school_code", cand).execute().data
+        if r: row = r[0]; break
+    if not row and raw:                                  # last try: ignore upper/lower case
+        r = get_db().table("schools").select("school_code, school_name").ilike("school_code", raw.replace('%', '').replace('*', '')).execute().data
+        if r: row = r[0]
+    if not row:
+        print("[children_add] school not found for code:", repr(raw))
         return jsonify({'status': 'error', 'message': 'School not found. Pick it from the search list.'}), 404
+    sc = row['school_code']                              # always save the code exactly as stored on the school
     res = get_db().table("children").insert({"parent_username": g.current_user, "school_code": sc,
-        "school_name": s.data[0]['school_name'], "name": name, "surname": surname, "id_last4": idn[-4:],
+        "school_name": row['school_name'], "name": name, "surname": surname, "id_last4": idn[-4:],
         "grade": d.get('grade', '').strip(), "qr_token": secrets.token_urlsafe(24)}).execute()
     return jsonify({'status': 'success', 'child': res.data[0]})
 
