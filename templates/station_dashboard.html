@@ -2,7 +2,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>School Station | Safe Drive</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>window.Html5Qrcode||document.write('<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"><\/script>')</script>
 <style>
 :root{--bg:#0b141a;--card:#111b21;--nav:#202c33;--tx:#e9edef;--mut:#8696a0;--ac:#25D366;--dg:#ef4444;--bd:rgba(255,255,255,.08)}
 *{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--tx);font-family:Inter,sans-serif}
@@ -44,7 +45,7 @@ const show=i=>$(i).classList.add('on'),hide=i=>$(i).classList.remove('on');
 $('nm').textContent=sessionStorage.getItem('userName')||'Station';
 async function api(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(b||{})});if(r.status===401)logout();return r.json().catch(()=>({}))}
 function logout(){sessionStorage.clear();location.replace('login.html')}
-let sc=null,busy=false,recent={},facing='user',mode=localStorage.getItem('smode')||'ARRIVED',n=0,roster=[];
+let sc=null,busy=false,recent={},facing=localStorage.getItem('sface')||'user',mode=localStorage.getItem('smode')||'ARRIVED',n=0,roster=[];
 /* tabs */
 document.querySelectorAll('.tab[data-t]').forEach(b=>b.onclick=()=>{const t=b.dataset.t;document.querySelectorAll('.tab[data-t]').forEach(x=>x.classList.toggle('on',x===b));
  document.querySelectorAll('.vw').forEach(v=>v.classList.remove('on'));$('v-'+t).classList.add('on');
@@ -53,13 +54,21 @@ document.querySelectorAll('.tab[data-t]').forEach(b=>b.onclick=()=>{const t=b.da
 function setMode(m){mode=m;localStorage.setItem('smode',m);document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m))}
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));setMode(mode);
 /* scanner: reads the whole camera frame, no box to line up */
-async function startScan(){if(sc)return;sc=new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE],verbose:false});
- try{await sc.start({facingMode:facing},{fps:15,aspectRatio:window.innerHeight/window.innerWidth},onScan,()=>{})}catch(e){sc=null;toast('Allow camera access','no','Then reload this page')}}
-async function stopScan(){if(sc){try{await sc.stop();sc.clear()}catch(e){}sc=null}}
-async function flip(){facing=facing==='user'?'environment':'user';await stopScan();startScan()}
-function snap(){const v=document.querySelector('#reader video');if(!v||!v.videoWidth)return null;const w=Math.min(v.videoWidth,640),h=Math.round(w*v.videoHeight/v.videoWidth),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);return c.toDataURL('image/jpeg',.7)}
+let stream=null,loop=null,vidEl=null,det=null;
+async function startScan(){if(sc||stream)return;
+ if('BarcodeDetector' in window){try{det=new BarcodeDetector({formats:['qr_code']})}catch(e){det=null}}
+ if(det){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}}});
+  vidEl=document.createElement('video');vidEl.setAttribute('playsinline','');vidEl.muted=true;vidEl.srcObject=stream;$('reader').innerHTML='';$('reader').appendChild(vidEl);await vidEl.play();
+  loop=setInterval(async()=>{if(busy||!vidEl||!vidEl.videoWidth)return;try{const r=await det.detect(vidEl);if(r.length)onScan(r[0].rawValue)}catch(e){}},200);return}
+  catch(e){stopScan();toast('Allow camera access','no','Then reload this page');return}}
+ if(typeof Html5Qrcode==='undefined'){toast('Scanner could not load','no','Check the internet and reload');return}
+ sc=new Html5Qrcode('reader',{verbose:false});
+ try{await sc.start({facingMode:facing},{fps:10},onScan,()=>{})}catch(e){sc=null;toast('Allow camera access','no','Then reload this page')}}
+async function stopScan(){clearInterval(loop);loop=null;if(stream){stream.getTracks().forEach(x=>x.stop());stream=null}vidEl=null;if(sc){try{await sc.stop();sc.clear()}catch(e){}sc=null}$('reader').innerHTML=''}
+async function flip(){facing=facing==='user'?'environment':'user';localStorage.setItem('sface',facing);await stopScan();startScan()}
+function snap(){const v=vidEl||document.querySelector('#reader video');if(!v||!v.videoWidth)return null;const w=Math.min(v.videoWidth,640),h=Math.round(w*v.videoHeight/v.videoWidth),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);return c.toDataURL('image/jpeg',.7)}
 function beep(f){try{const a=new AudioContext(),o=a.createOscillator();o.frequency.value=f;o.connect(a.destination);o.start();o.stop(a.currentTime+.12)}catch(e){}}
-let tt;function toast(a,c,b,p){const t=$('toast');t.className='on '+c;t.innerHTML=(p?`<img src="${esc(p)}" style="width:110px;height:110px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 8px;border:3px solid #fff">`:'')+esc(a)+(b?`<small>${esc(b)}</small>`:'');clearTimeout(tt);tt=setTimeout(()=>t.className='',p?3200:1600)}
+let tt;function toast(a,c,b,p){const t=$('toast');t.className='on '+c;t.innerHTML=(p?`<img src="${esc(p)}" style="width:110px;height:110px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 8px;border:3px solid #fff">`:'')+esc(a)+(b?`<small>${esc(b)}</small>`:'');clearTimeout(tt);tt=setTimeout(()=>t.className='',p?3200:(c==='no'?3500:1600))}
 async function onScan(code){const now=Date.now();if(busy||(recent[code]&&now-recent[code]<8000))return;busy=true;recent[code]=now;
  try{const d=await api('/api/principal/scan_attendance',{qr_token:code,status:mode,photo:snap()});
   if(d.status==='success'){n++;$('cnt').textContent=n+' scanned';toast(d.student_name,'ok',d.attendance_status==='ARRIVED'?'Arrived. Parent notified.':'Dismissed. Parent notified.',d.child_photo);beep(880)}
