@@ -121,11 +121,10 @@ html.light .m{background:#fff;color:#111b21}html.light .m.me{background:#d9fdd3}
 <div class="g2"><button class="b g" onclick="hide('mEdit')">Close</button><button class="b" onclick="saveKid()">Save</button></div>
 <button class="b d" style="width:100%;margin-top:10px" onclick="delKid()">Remove child</button></div></div>
 
-<div class="md" id="mCard" style="padding:0"><div class="mb" style="max-width:none;width:100%;height:100%;max-height:none;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#052e16">
-<div class="card" style="width:100%;max-width:340px;background:#fff;color:#111;padding:18px">
-<div style="font-weight:900;color:#0f9d58;letter-spacing:1px;font-size:13px">SAFE DRIVE · STUDENT CARD</div><img id="cI" style="width:90px;height:90px;margin-top:10px"><h2 id="cN" style="margin-top:4px"></h2><div id="cS" style="font-size:13px;color:#555"></div>
-<div id="qr" style="margin-top:12px"></div><div style="font-size:11px;color:#777;margin-top:8px">The code changes every 30 seconds. Show this screen to the staff.</div></div>
-<button class="b" style="width:100%;max-width:340px" onclick="closeCard()">Close</button></div></div>
+<div class="md" id="mCard" style="padding:0;background:#fff"><div class="mb" style="max-width:none;width:100%;height:100%;max-height:none;border-radius:0;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px">
+<div style="display:flex;align-items:center;gap:12px;width:92vw"><img id="cI" style="width:58px;height:58px;border-radius:50%;object-fit:cover"><div style="flex:1;min-width:0"><b id="cN" style="font-size:18px"></b><div id="cS" style="font-size:12px;color:#555"></div></div><button class="b" style="background:#e5e7eb;color:#111" onclick="closeCard()">Close</button></div>
+<div id="qr" style="background:#fff;padding:14px;line-height:0"></div>
+<div style="font-size:12px;color:#555;text-align:center">Turn your screen brightness up. Show this to the staff. The code changes every 30 seconds.</div></div></div>
 <div class="md" id="mPay"><div class="mb"><h3>Activate student cards</h3><p class="mut" style="margin-bottom:10px">Student card: R30 per month. Student card with tracker: R50 per month in total.</p>
 <div id="payRows"></div><div style="display:flex;justify-content:space-between;padding:12px 0"><b>Total</b><b id="payTot">R0</b></div><div id="payInfo" class="mut" style="margin:6px 0"></div>
 <div class="g2"><button class="b g" onclick="hide('mPay')">Close</button><button class="b" onclick="payNow()">Pay now</button></div></div></div>
@@ -182,11 +181,13 @@ async function loadKids(){const d=await api('/api/children/list');kids=d.childre
  ${!ok?vstat(k):(k.card_active?`<div class="tag">${PN[k.plan]} · active until ${fd(k.paid_until)}</div>`:'<div class="tag" style="color:#f59e0b">Card not active. Pay to activate.</div>')}
  ${ok?`<div class="g2"><button class="b" onclick="openPay('${k.id}')">${k.card_active?'Renew':'Activate card'}</button><button class="b g" onclick="card('${k.id}')">Show student card</button></div>`:''}
  <button class="b g" style="width:100%;margin-top:8px" onclick="edit('${k.id}')">Settings</button></div>`}).join('')||'<div class="row mut">No children yet. Tap "Add child".</div>'}
-function openAdd(){school=null;['aSch','aN','aS','aI','aG'].forEach(i=>$(i).value='');$('aRes').innerHTML='';show('mAdd')}
-let st;function schSearch(){school=null;clearTimeout(st);st=setTimeout(async()=>{const q=$('aSch').value.trim();if(q.length<2){$('aRes').innerHTML='';return}
+function openAdd(){school=null;pickedName='';['aSch','aN','aS','aI','aG'].forEach(i=>$(i).value='');$('aRes').innerHTML='';show('mAdd')}
+let st,pickedName='';function schSearch(){if(school&&$('aSch').value.trim()===pickedName)return;school=null;pickedName='';clearTimeout(st);st=setTimeout(async()=>{const q=$('aSch').value.trim();if(q.length<2){$('aRes').innerHTML='';return}
  const d=await api('/api/schools/search',{q});$('aRes').innerHTML=(d.schools||[]).map(s=>`<div class="sr" onclick="pick('${esc(s.school_code)}','${esc(s.school_name)}')">${esc(s.school_name)} <span class="mut">(${esc(s.school_code)})</span></div>`).join('')||'<p class="mut">No school found. Ask the school to register as a station.</p>'},300)}
-function pick(c,n){school=c;$('aSch').value=n;$('aRes').innerHTML=''}
-async function addKid(){if(!school)return alert('Pick the school from the list.');
+function pick(c,n){school=c;pickedName=n;$('aSch').value=n;$('aRes').innerHTML=''}
+async function addKid(){
+ if(!school){const q=$('aSch').value.trim();if(q.length>=2){const r=await api('/api/schools/search',{q}),hit=(r.schools||[]).filter(x=>x.school_name.toLowerCase()===q.toLowerCase());if(hit.length===1)school=hit[0].school_code}}
+ if(!school)return alert('Pick the school from the list.');
  const d=await api('/api/children/add',{school_code:school,name:$('aN').value,surname:$('aS').value,id_number:$('aI').value,grade:$('aG').value});
  if(d.status!=='success')return alert(d.message||'Could not save.');hide('mAdd');await loadKids();alert('Saved. Safe Drive staff at the school must confirm your child before you can pay for the card.')}
 let cardKid=null,cardTimer=null,wake=null;
@@ -195,7 +196,7 @@ async function card(id){const k=kids.find(x=>x.id===id);if(!k)return;if(k.verify
  cardKid=k;$('cI').src=ph;$('cN').textContent=k.name+' '+k.surname;$('cS').textContent=(k.school_name||'')+' · Grade '+(k.grade||'-');show('mCard');
  await liveCode();cardTimer=setInterval(liveCode,25000);try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
 async function liveCode(){const d=await api('/api/cards/live',{child_id:cardKid.id});if(d.status!=='success'){closeCard();return alert(d.message||'Card not available.')}
- $('qr').innerHTML='';new QRCode($('qr'),{text:d.code,width:230,height:230,correctLevel:QRCode.CorrectLevel.M})}
+ const sz=Math.floor(Math.min(innerWidth*.84,innerHeight*.62));$('qr').innerHTML='';new QRCode($('qr'),{text:d.code,width:sz,height:sz,correctLevel:QRCode.CorrectLevel.L})}
 function closeCard(){clearInterval(cardTimer);hide('mCard');try{wake&&wake.release()}catch(e){}}
 async function reprint(){const r=prompt('Why do you need a new print? (lost, damaged...)');if(!r)return;const d=await api('/api/cards/request_reprint',{child_id:cardKid.id,reason:r});alert(d.message||'Could not send.');hide('mCard');loadKids()}
 function openPay(pre){$('payInfo').textContent='';
