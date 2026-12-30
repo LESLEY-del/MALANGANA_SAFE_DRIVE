@@ -1299,6 +1299,15 @@ def cleanup_expired():
         get_db().table(t).delete().lt("expires_at", now).execute()
     return jsonify({'status': 'success'})
 
+from werkzeug.exceptions import HTTPException
+@app.errorhandler(Exception)
+def on_error(e):
+    if isinstance(e, HTTPException): return e
+    import traceback; traceback.print_exc()          # full error shows in the Render log
+    if request.path.startswith('/api/'):
+        return jsonify({'status': 'error', 'message': 'Server error: ' + str(e)[:200]}), 500
+    return 'Server error', 500
+
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))
     print(f"Safe Drive backend on port {port}")
