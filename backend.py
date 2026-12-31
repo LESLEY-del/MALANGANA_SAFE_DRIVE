@@ -444,6 +444,9 @@ def children_list():
 def children_update():
     d = request.json or {}
     upd = {k: v for k, v in d.items() if k in CHILD_EDIT}
+    cur0 = get_db().table("children").select("verify_status").eq("id", d.get('id')).eq("parent_username", g.current_user).execute().data
+    if cur0 and cur0[0].get('verify_status') == 'verified':      # identity is locked once staff confirmed the learner
+        upd.pop('name', None); upd.pop('surname', None)
     if 'tracker_device_id' in upd: upd['tracker_device_id'] = (upd['tracker_device_id'] or '').strip() or None
     if 'zone_radius' in upd: upd['zone_radius'] = max(50, min(int(upd['zone_radius'] or 150), 2000))
     if not upd: return jsonify({'status': 'error', 'message': 'Nothing to update'}), 400
@@ -496,7 +499,7 @@ def get_child_location():
     cid = (request.json or {}).get('child_id')
     own = get_db().table("children").select("id").eq("id", cid).eq("parent_username", g.current_user).execute()
     if not own.data: return jsonify({'status': 'error', 'message': 'Not authorized'}), 403
-    r = get_db().table("child_locations").select("latitude, longitude, updated_at, battery, stay_since").eq("child_id", cid).execute()
+    r = get_db().table("child_locations").select("latitude, longitude, updated_at, battery, stay_since, speed, left_lat, left_lng, left_at").eq("child_id", cid).execute()
     return jsonify({'status': 'success', 'location': r.data[0] if r.data else None})
 
 # ---------------- school station ----------------
@@ -534,11 +537,23 @@ def _child_from_code(code):
         _, cid, ts, sig = parts
         if not hmac.compare_digest(sig, _card_sig(cid, ts)): return None, 'Invalid card.'
         age = time.time() - int(ts)
-        if age > 90 or age < -15: return None, 'Code expired. Ask the parent to refresh the card on the phone.'
+        if age > 180 or age < -15: return None, 'Code expired. Ask the parent to refresh the card on the phone.'
         r = get_db().table("children").select("*").eq("id", cid).execute().data
     else:
         r = get_db().table("children").select("*").eq("qr_token", code).execute().data
     return (r[0], None) if r else (None, 'Unknown card.')
+
+@app.route('/api/station/lookup', methods=['POST', 'OPTIONS'])
+@require_auth
+@require_role('principal')
+def station_lookup():
+    ch, err = _child_from_code(str((request.json or {}).get('qr_token', '')))
+    if err: return jsonify({'status': 'error', 'message': err}), 400
+    if ch['school_code'] not in _my_codes(): return jsonify({'status': 'error', 'message': 'This child is not registered at your school.'}), 403
+    if ch.get('verify_status') != 'verified': return jsonify({'status': 'error', 'message': f"{ch['name']}: not confirmed by Safe Drive staff yet."}), 403
+    if not _active(ch): return jsonify({'status': 'error', 'message': f"{ch['name']}: card is not active (unpaid)."}), 402
+    return jsonify({'status': 'success', 'child': {"name": ch['name'], "surname": ch['surname'], "grade": ch.get('grade'),
+                    "photo": ch.get('verified_photo') or ch.get('photo')}})
 
 @app.route('/api/principal/scan_attendance', methods=['POST', 'OPTIONS'])
 @require_auth
@@ -558,6 +573,7 @@ def station_scan():
     if last and last[0]['status'] == status and _dt(last[0]['timestamp']) and (_now() - _dt(last[0]['timestamp'])).total_seconds() < 120:
         return jsonify({'status': 'success', 'student_name': f"{ch['name']} {ch['surname']}", 'attendance_status': status,
                         'child_photo': ch.get('verified_photo') or ch.get('photo'), 'note': 'Already recorded'})
+    if not d.get('photo'): return jsonify({'status': 'error', 'message': 'Take a photo of the child first.'}), 400
     photo = None
     try: photo = _upload_data_url(d.get('photo'), "scan")
     except Exception as e: print("scan photo:", e)
@@ -566,7 +582,7 @@ def station_scan():
         "child_name": full, "status": status, "photo_url": photo, "station_username": g.current_user}).execute()
     word = "has arrived at school" if status == 'ARRIVED' else "has been dismissed from school"
     if ch.get('notify_school', True):
-        notify_parent(ch['parent_username'], f"{ch['name']} {word}", f"<b>{_h(full)}</b> {word}.", photo)
+        notify_parent(ch['parent_username'], f"{ch['name']} {word}", f"<b>{_h(full)}</b> {word}. Open Safe Drive to see the photo taken at the station.")
     return jsonify({'status': 'success', 'student_name': full, 'attendance_status': status, 'child_photo': ch.get('verified_photo') or ch.get('photo')})
 
 @app.route('/api/principal/school_out', methods=['POST', 'OPTIONS'])
@@ -603,14 +619,12 @@ def gps_ingest():
         if not _active(ch, True): return jsonify({'status': 'ignored', 'message': 'Tracker plan not active'}), 200
         bat = (d.get('attributes') or {}).get('batteryLevel', d.get('batteryLevel'))
         now = current_sa_time()
-        prev = get_db().table("child_locations").select("stay_lat, stay_lng, stay_since").eq("child_id", ch['id']).execute()
-        if prev.data and prev.data[0].get('stay_lat') is not None and _haversine(lat, lng, prev.data[0]['stay_lat'], prev.data[0]['stay_lng']) < 100:
-            sl, sg, ss = prev.data[0]['stay_lat'], prev.data[0]['stay_lng'], prev.data[0]['stay_since']
-        else:
-            sl, sg, ss = lat, lng, now
-        get_db().table("child_locations").upsert({"child_id": ch['id'], "tracker_device_id": lid, "latitude": lat,
-            "longitude": lng, "speed": d.get('speed'), "updated_at": now,
-            "battery": int(float(bat)) if bat is not None else None, "stay_lat": sl, "stay_lng": sg, "stay_since": ss}).execute()
+        prev = get_db().table("child_locations").select("stay_lat, stay_lng, stay_since, left_lat, left_lng, left_at").eq("child_id", ch['id']).execute().data
+        kmh = _kmh(d.get('speed'), 1.852)            # Traccar sends knots; we keep km/h
+        get_db().table("child_locations").upsert({"child_id": ch['id'], "tracker_device_id": lid, "latitude": lat, "longitude": lng,
+            "speed": kmh, "updated_at": now, "battery": int(float(bat)) if bat is not None else None,
+            **_stay(prev[0] if prev else None, lat, lng, now)}).execute()
+        _trail_add('c:' + str(ch['id']), lat, lng, kmh)
         state = dict(ch.get('zone_state') or {}); rad = ch.get('zone_radius') or 150; changed = False
         for zone, flag in (('school', 'notify_school'), ('home', 'notify_home')):
             zl, zg = ch.get(f'{zone}_lat'), ch.get(f'{zone}_lng')
@@ -623,8 +637,15 @@ def gps_ingest():
                 if not inside and ch.get('call_confirm'):
                     print(f"[STAFF CALL TASK] confirm child {ch['id']} left {zone}")  # TODO: staff queue
             if was != inside: state[zone] = inside; changed = True
-        if changed:
-            if state and not any(state.values()) and ch.get('notify_zone', True):
+        zchanged = False                              # no-go zones the parent drew on the map
+        for z in (get_db().table("child_zones").select("id, name, lat, lng, radius").eq("child_id", ch['id']).execute().data or []):
+            inside = _haversine(lat, lng, z['lat'], z['lng']) <= (z.get('radius') or 200); k2 = 'z:' + str(z['id']); was = bool(state.get(k2))
+            if inside and not was:
+                notify_parent(ch['parent_username'], f"{ch['name']} entered a no-go zone", f"<b>{_h(ch['name'])}</b> went inside the zone you marked: <b>{_h(z['name'])}</b>.")
+            if inside != was: state[k2] = inside; zchanged = True
+        if changed or zchanged:
+            base = [v for k2, v in state.items() if not k2.startswith('z:')]
+            if changed and base and not any(base) and ch.get('notify_zone', True):
                 notify_parent(ch['parent_username'], f"{ch['name']} is outside the safe zones",
                               f"<b>{_h(ch['name'])}</b> is outside every zone you set.")
             get_db().table("children").update({"zone_state": state}).eq("id", ch['id']).execute()
@@ -834,15 +855,38 @@ def _fam_fix(fid):
     if not any(m['role'] == 'admin' for m in ms):
         get_db().table("family_members").update({"role": "admin"}).eq("family_id", fid).eq("username", ms[0]['username']).execute()
 
+def _kmh(v, factor):
+    try: return round(float(v) * factor, 1) if v is not None else None
+    except Exception: return None
+
+def _stay(prev, lat, lng, now):
+    """Where the person has been staying, and the place they last LEFT (after 5+ minutes there)."""
+    keep = {"left_lat": (prev or {}).get('left_lat'), "left_lng": (prev or {}).get('left_lng'), "left_at": (prev or {}).get('left_at')}
+    if prev and prev.get('stay_lat') is not None and _haversine(lat, lng, prev['stay_lat'], prev['stay_lng']) < 100:
+        return {"stay_lat": prev['stay_lat'], "stay_lng": prev['stay_lng'], "stay_since": prev['stay_since'], **keep}
+    out = {"stay_lat": lat, "stay_lng": lng, "stay_since": now, **keep}
+    if prev and prev.get('stay_lat') is not None and prev.get('stay_since'):
+        s0 = _dt(prev['stay_since'])
+        if s0 and (_now() - s0).total_seconds() >= 300:
+            out.update({"left_lat": prev['stay_lat'], "left_lng": prev['stay_lng'], "left_at": now})
+    return out
+
+def _trail_add(key, lat, lng, speed):
+    """Keeps the route walked/driven. Points closer than 30 m are skipped; points older than 24 hours are deleted."""
+    try:
+        last = get_db().table("location_trail").select("lat, lng").eq("key", key).order("ts", desc=True).limit(1).execute().data
+        if last and _haversine(lat, lng, last[0]['lat'], last[0]['lng']) < 30: return
+        get_db().table("location_trail").insert({"key": key, "lat": lat, "lng": lng, "speed": speed}).execute()
+        if secrets.randbelow(40) == 0:
+            get_db().table("location_trail").delete().lt("ts", (_now() - timedelta(hours=24)).isoformat()).execute()
+    except Exception as e: print("trail:", e)
+
 def _save_location(key, kind, lat, lng, speed=None, bat=None, acc=None):
     now = current_sa_time()
-    prev = get_db().table("family_locations").select("stay_lat, stay_lng, stay_since").eq("key", key).execute().data
-    if prev and prev[0].get('stay_lat') is not None and _haversine(lat, lng, prev[0]['stay_lat'], prev[0]['stay_lng']) < 100:
-        sl, sg, ss = prev[0]['stay_lat'], prev[0]['stay_lng'], prev[0]['stay_since']
-    else:
-        sl, sg, ss = lat, lng, now
+    prev = get_db().table("family_locations").select("stay_lat, stay_lng, stay_since, left_lat, left_lng, left_at").eq("key", key).execute().data
     get_db().table("family_locations").upsert({"key": key, "kind": kind, "latitude": lat, "longitude": lng, "accuracy": acc, "speed": speed,
-        "battery": bat, "updated_at": now, "stay_lat": sl, "stay_lng": sg, "stay_since": ss}).execute()
+        "battery": bat, "updated_at": now, **_stay(prev[0] if prev else None, lat, lng, now)}).execute()
+    _trail_add(key, lat, lng, speed)
 
 def _extend_tracker(tid, days=PLAN_DAYS):
     t = get_db().table("family_trackers").select("plan, paid_until").eq("id", tid).execute().data
@@ -855,7 +899,7 @@ def _family_tracker_ingest(lid, lat, lng, d):
     if not t: return jsonify({'status': 'ignored'}), 200
     if not _active(t[0]): return jsonify({'status': 'ignored', 'message': 'Tracker plan not active'}), 200
     bat = (d.get('attributes') or {}).get('batteryLevel', d.get('batteryLevel'))
-    _save_location('t:' + str(t[0]['id']), 'tracker', lat, lng, d.get('speed'), int(float(bat)) if bat is not None else None)
+    _save_location('t:' + str(t[0]['id']), 'tracker', lat, lng, _kmh(d.get('speed'), 1.852), int(float(bat)) if bat is not None else None)
     return jsonify({'status': 'success'})
 
 @app.route('/api/family/create', methods=['POST', 'OPTIONS'])
@@ -958,7 +1002,7 @@ def family_ping():
     if not any(m['share_location'] for m in (get_db().table("family_members").select("share_location").eq("username", g.current_user).execute().data or [])):
         return jsonify({'status': 'ignored'}), 200      # not sharing with anyone: store nothing
     bat = d.get('battery')
-    _save_location('u:' + g.current_user, 'phone', lat, lng, d.get('speed'), int(bat) if isinstance(bat, (int, float)) else None, d.get('accuracy'))
+    _save_location('u:' + g.current_user, 'phone', lat, lng, _kmh(d.get('speed'), 3.6), int(bat) if isinstance(bat, (int, float)) else None, d.get('accuracy'))
     return jsonify({'status': 'success'})
 
 @app.route('/api/family/map', methods=['POST', 'OPTIONS'])
@@ -986,6 +1030,57 @@ def family_map():
         out.append({"key": 't:' + str(t['id']), "kind": "tracker", "name": t['name'], "photo": t.get('photo'), "family": fams.get(t['family_id']),
                     "sharing": True, "location": locs.get('t:' + str(t['id'])) if act else None, "note": None if act else 'Tracker not active'})
     return jsonify({'status': 'success', 'people': out})
+
+# ---------------- route trail + no-go zones ----------------
+def _can_see(key):
+    if key.startswith('c:'):
+        return bool(get_db().table("children").select("id").eq("id", key[2:]).eq("parent_username", g.current_user).execute().data)
+    mine = [m['family_id'] for m in (get_db().table("family_members").select("family_id").eq("username", g.current_user).execute().data or [])]
+    if not mine: return False
+    if key.startswith('u:'):
+        if key[2:] == g.current_user: return True
+        return bool(get_db().table("family_members").select("username").eq("username", key[2:]).eq("share_location", True).in_("family_id", mine).execute().data)
+    if key.startswith('t:'):
+        t = get_db().table("family_trackers").select("family_id, plan, paid_until").eq("id", key[2:]).execute().data
+        return bool(t and t[0]['family_id'] in mine and _active(t[0]))
+    return False
+
+@app.route('/api/trail', methods=['POST', 'OPTIONS'])
+@require_auth
+def route_trail():
+    d = request.json or {}; key = str(d.get('key', ''))
+    if not _can_see(key): return jsonify({'status': 'error', 'points': []}), 403
+    hrs = max(1, min(int(d.get('hours') or 3), 12))
+    r = get_db().table("location_trail").select("lat, lng, speed, ts").eq("key", key).gte("ts", (_now() - timedelta(hours=hrs)).isoformat()).order("ts").limit(600).execute().data or []
+    return jsonify({'status': 'success', 'points': r})
+
+@app.route('/api/zones/list', methods=['POST', 'OPTIONS'])
+@require_auth
+@require_role('general')
+def zones_list():
+    r = get_db().table("child_zones").select("*").eq("parent_username", g.current_user).execute().data or []
+    return jsonify({'status': 'success', 'zones': r})
+
+@app.route('/api/zones/add', methods=['POST', 'OPTIONS'])
+@require_auth
+@require_role('general')
+def zones_add():
+    d = request.json or {}
+    try: lat, lng, rad = float(d['lat']), float(d['lng']), max(50, min(int(d.get('radius') or 200), 3000))
+    except Exception: return jsonify({'status': 'error', 'message': 'Bad position.'}), 400
+    ids = [i for i in (d.get('child_ids') or [])][:20]
+    mine = {c['id'] for c in (get_db().table("children").select("id").eq("parent_username", g.current_user).execute().data or [])}
+    rows = [{"child_id": i, "parent_username": g.current_user, "name": str(d.get('name') or 'No-go zone')[:50], "lat": lat, "lng": lng, "radius": rad} for i in ids if i in mine]
+    if not rows: return jsonify({'status': 'error', 'message': 'Choose a child.'}), 400
+    get_db().table("child_zones").insert(rows).execute()
+    return jsonify({'status': 'success'})
+
+@app.route('/api/zones/delete', methods=['POST', 'OPTIONS'])
+@require_auth
+@require_role('general')
+def zones_delete():
+    get_db().table("child_zones").delete().eq("id", (request.json or {}).get('id')).eq("parent_username", g.current_user).execute()
+    return jsonify({'status': 'success'})
 
 # ---------------- billing, student cards, printing ----------------
 
@@ -1126,7 +1221,7 @@ def station_verify():
         if not d.get('photo'): return jsonify({'status': 'error', 'message': 'Take a photo of the learner to verify them.'}), 400
         url = _upload_data_url(d['photo'], "verified")
         get_db().table("children").update({"verify_status": "verified", "verified_by": g.current_user, "verified_at": current_sa_time(), "verified_photo": url}).eq("id", c['id']).execute()
-        notify_parent(c['parent_username'], f"{c['name']} is confirmed", f"Safe Drive staff confirmed <b>{_h(c['name'])}</b> at {_h(c.get('school_name'))}. You can now activate the student card.", url)
+        notify_parent(c['parent_username'], f"{c['name']} is confirmed", f"Safe Drive staff confirmed <b>{_h(c['name'])}</b> at {_h(c.get('school_name'))}. You can now activate the student card.")
     else:
         get_db().table("children").update({"verify_status": "declined", "verified_by": g.current_user, "verified_at": current_sa_time()}).eq("id", c['id']).execute()
         notify_parent(c['parent_username'], f"{c['name']} was not confirmed", f"Safe Drive staff could not confirm <b>{_h(c['name'])}</b> at {_h(c.get('school_name'))}.")
