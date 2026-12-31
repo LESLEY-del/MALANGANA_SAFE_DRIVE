@@ -64,13 +64,17 @@ html.light .m{background:#fff;color:#111b21}html.light .m.me{background:#d9fdd3}
 .dir{background:#3b82f6;padding:10px 12px;margin-left:auto;flex:none}.more{width:100%;margin:6px 0}
 .jn{display:inline-block;margin-top:6px;background:#00a884;color:#fff;padding:8px 14px;border-radius:18px;font-weight:700;text-decoration:none;font-size:13px}
 .pa .ava{width:38px;height:38px}.pa .b{flex:none}
+.dr{z-index:1500}.ov{z-index:1450}.md{z-index:1600}#chat{z-index:1550}.vw{padding-bottom:92px}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:1400;background:var(--card);display:flex;border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px)}
+.bn{flex:1;background:none;border:0;color:var(--mut);padding:8px 2px 6px;font:600 11px Inter;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer}.bn span{font-size:22px}.bn.on{color:var(--ac)}
+#mBot{bottom:calc(62px + env(safe-area-inset-bottom,0px))}
+.pin.me,.pin.me img{width:46px;height:46px}.pin.me img{border-color:#3b82f6;border-width:3px}
+details>summary{list-style:none}details>summary::-webkit-details-marker{display:none}
 </style></head><body>
 <div class="hd"><button class="ham" onclick="drawer(1)">☰</button><h1 id="ttl">Home</h1><div class="av" id="av" onclick="show('mProf')" style="cursor:pointer">P</div></div>
 <div class="ov" id="ov" onclick="drawer(0)"></div>
 <div class="dr" id="dr"><div class="dh" style="display:flex;gap:12px;align-items:center"><div class="av" id="dav" style="width:48px;height:48px" onclick="drawer(0);show('mProf')"></div><div>PARENT PORTAL<small id="nm"></small></div></div>
-<button class="di on" data-v="home">🏠 Home</button><button class="di" data-v="kids">👧 My children</button>
-<button class="di" data-v="map">🗺️ View map</button><button class="di" data-v="fam">👨‍👩‍👧 Family circle</button><button class="di" data-v="grp">👥 Community groups</button>
-<button class="di" data-v="log">🧾 Arrivals log</button><div class="sp"></div>
+<button class="di" data-v="log">🧾 Arrivals log</button><button class="di" onclick="drawer(0);show('mProf')">👤 My profile and backgrounds</button><div class="sp"></div>
 <button class="di" onclick="theme()">🌓 Light / dark</button><button class="di" onclick="logout()" style="color:var(--mut)">🚪 Log out</button></div>
 
 <div class="vw on" id="v-home"><div class="hero" id="hero"><div><h2 id="hi"></h2><div style="opacity:.9;font-size:14px">Your family, safe and in view.</div></div></div>
@@ -81,8 +85,9 @@ html.light .m{background:#fff;color:#111b21}html.light .m.me{background:#d9fdd3}
 <div class="vw" id="v-kids"><div class="ttl">My children <button class="b" onclick="openAdd()">+ Add child</button></div><div id="kl"></div></div>
 
 <div class="vw" id="v-fam"><div id="famBanner"></div><div id="famBody"></div>
-<div class="ttl">Start a family circle</div><div class="row"><input id="fN" placeholder="Family name, e.g. The Mokoena family"><button class="b" style="width:100%" onclick="famCreate()">Create family</button></div>
-<div class="ttl">Join a family</div><div class="row"><input id="fC" placeholder="Invite code" style="text-transform:uppercase"><div class="ck"><input type="checkbox" id="fA"><span>I agree to share my live location with this family. I can pause it at any time.</span></div><button class="b g" style="width:100%" onclick="famJoin()">Join with code</button></div></div>
+<details class="row" style="margin-top:10px"><summary style="cursor:pointer;color:var(--ac);font-weight:700">+ Create or join a family</summary>
+<div style="margin-top:12px"><label>New family name</label><input id="fN" placeholder="e.g. The Mokoena family"><button class="b" style="width:100%" onclick="famCreate()">Create family</button></div>
+<div style="margin-top:16px"><label>Or join with an invite code</label><input id="fC" placeholder="Invite code" style="text-transform:uppercase"><div class="ck"><input type="checkbox" id="fA"><span>I agree to share my live location with this family. I can pause it at any time.</span></div><button class="b g" style="width:100%" onclick="famJoin()">Join family</button></div></details></div>
 
 <div class="vw" id="v-grp"><div class="ttl">Find a group</div><div class="row">
 <input id="gq" placeholder="Community, suburb, town or province" oninput="gsearch()"><div id="gres"></div>
@@ -91,9 +96,10 @@ html.light .m{background:#fff;color:#111b21}html.light .m.me{background:#d9fdd3}
 
 <div class="vw" id="v-log"><div class="ttl">Arrivals log</div><div id="lg"></div></div>
 
-<div id="mapV"><button class="fl" id="mBack" onclick="go('home')">←</button>
+<div id="mapV"><button class="fl" id="mBack" onclick="drawer(1)">☰</button>
+<div id="mHint" onclick="cancelZone()" style="display:none;position:absolute;z-index:1300;top:calc(env(safe-area-inset-top,0px) + 74px);left:14px;right:14px;background:#111b21;color:#fff;padding:12px 14px;border-radius:12px;font-size:14px;text-align:center"></div>
 <div id="mPill"><select id="msel" onchange="pickKid()"></select></div><div id="map"></div>
-<div id="mBot"><div class="fls"><button class="fl" onclick="centerMe()">🧭</button><button class="fl" onclick="fitAll()">◎</button><button class="fl" onclick="layerToggle()">🗺</button></div>
+<div id="mBot"><div class="fls"><button class="fl" onclick="centerMe()">🧭</button><button class="fl" onclick="fitAll()">◎</button><button class="fl" onclick="layerToggle()">🗺</button><button class="fl" onclick="startZone()" title="No-go zone">⛔</button></div>
 <div id="sheet"><h3>My family</h3><div id="sheetList"></div></div></div></div>
 
 <div id="chat"><div class="hd" style="padding:8px 12px;gap:8px"><button class="ham" onclick="closeChat()">←</button><div class="gav" id="cav"></div>
@@ -149,6 +155,12 @@ html.light .m{background:#fff;color:#111b21}html.light .m.me{background:#d9fdd3}
 <input type="file" id="fG" accept="image/*" hidden onchange="grpPhoto(this)">
 <button class="b d" style="width:100%;margin-top:12px" onclick="leaveGrp()">Leave group</button><button class="b g" style="width:100%;margin-top:8px" onclick="hide('mGrp')">Close</button></div></div>
 
+<div class="bnav"><button class="bn on" data-v="map"><span>🗺️</span>Map</button><button class="bn" data-v="kids"><span>👧</span>Children</button><button class="bn" data-v="fam"><span>👨‍👩‍👧</span>Family</button><button class="bn" data-v="grp"><span>💬</span>Groups</button><button class="bn" onclick="drawer(1)"><span>☰</span>More</button></div>
+
+<div class="md" id="mZone"><div class="mb"><h3>⛔ No-go zone</h3><p class="mut" style="margin-bottom:10px">You will get an alert when the child goes inside this circle.</p>
+<label>Name</label><input id="zN" placeholder="e.g. The shebeen, main road"><label>Size</label><select id="zR" onchange="drawPrev()"><option value="100">Small (100 m)</option><option value="200" selected>Medium (200 m)</option><option value="500">Large (500 m)</option><option value="1000">Very large (1 km)</option></select>
+<label>Which child</label><select id="zC"></select><div class="g2"><button class="b g" onclick="closeZone()">Cancel</button><button class="b" onclick="saveZone()">Save zone</button></div></div></div>
+
 <div class="md" id="mProf"><div class="mb"><h3>My profile</h3><div style="text-align:center;margin-bottom:10px"><img id="pvav" style="width:84px;height:84px;border-radius:50%;object-fit:cover"></div>
 <div class="pa"><span>Profile picture</span><button class="b g" onclick="$('fP').click()">Change</button></div>
 <div class="pa"><span>Home background</span><button class="b g" onclick="$('fH').click()">Change</button><button class="b d" onclick="resetBg('home')">Reset</button></div>
@@ -165,10 +177,10 @@ const show=i=>$(i).classList.add('on'),hide=i=>$(i).classList.remove('on');
 $('nm').textContent=NAME.toUpperCase();$('hi').textContent='Welcome, '+NAME;$('av').textContent=NAME[0].toUpperCase();
 function drawer(o){$('dr').classList.toggle('on',!!o);$('ov').classList.toggle('on',!!o)}
 const T={home:'Home',kids:'My children',fam:'Family circle',grp:'Community groups',log:'Arrivals log'};let map,mk,poll;
-function go(v){drawer(0);document.querySelectorAll('.di[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+function go(v){drawer(0);document.querySelectorAll('.di[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));document.querySelectorAll('.bn[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
  if(v==='map'){openMap();return}hide('mapV');stopMap();document.querySelectorAll('.vw').forEach(e=>e.classList.remove('on'));$('v-'+v).classList.add('on');$('ttl').textContent=T[v];
  if(v==='kids')loadKids();if(v==='fam')famLoad();if(v==='grp'){gmine();gsearch()}if(v==='log')loadLog();if(v==='home')loadLog(1)}
-document.querySelectorAll('.di[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
+document.querySelectorAll('.di[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));document.querySelectorAll('.bn[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
 function theme(){const l=document.documentElement.classList.toggle('light');localStorage.setItem('theme',l?'light':'dark');drawer(0)}
 function logout(){sessionStorage.clear();location.replace('login.html')}
 /* ---- children ---- */
@@ -177,10 +189,10 @@ const PN={card:'Student card',card_tracker:'Card + tracker'},PRICE={card:30,card
 function pstat(k){return ''}
 const vstat=k=>k.verify_status==='declined'?'<div class="tag" style="color:#ef4444">The school declined this registration. Remove the child and check the details.</div>':'<div class="tag" style="color:#f59e0b">Waiting for Safe Drive staff to confirm your child at school. You can pay once they are confirmed.</div>';
 async function loadKids(){const d=await api('/api/children/list');kids=d.children||[];
- $('kl').innerHTML=kids.map(k=>{const ok=k.verify_status==='verified';return `<div class="row"><b>${esc(k.name)} ${esc(k.surname)}</b><div class="mut">${esc(k.school_name)} · Grade ${esc(k.grade||'-')}</div>
- ${!ok?vstat(k):(k.card_active?`<div class="tag">${PN[k.plan]} · active until ${fd(k.paid_until)}</div>`:'<div class="tag" style="color:#f59e0b">Card not active. Pay to activate.</div>')}
- ${ok?`<div class="g2"><button class="b" onclick="openPay('${k.id}')">${k.card_active?'Renew':'Activate card'}</button><button class="b g" onclick="card('${k.id}')">Show student card</button></div>`:''}
- <button class="b g" style="width:100%;margin-top:8px" onclick="edit('${k.id}')">Settings</button></div>`}).join('')||'<div class="row mut">No children yet. Tap "Add child".</div>'}
+ $('kl').innerHTML=kids.map(k=>{const ok=k.verify_status==='verified',lk='style="color:var(--ac);cursor:pointer"';return `<div class="row"><div style="display:flex;gap:12px;align-items:center"><img class="ava" style="width:52px;height:52px" src="${img(k.photo,k.name)}"><div><b style="font-size:17px">${esc(k.name)} ${esc(k.surname)}</b><div class="mut">${esc(k.school_name)} · Grade ${esc(k.grade||'-')}</div></div></div>
+ ${!ok?`<div style="margin-top:8px">${vstat(k)}</div>`:(k.card_active?`<div class="tag" style="margin-top:8px">${PN[k.plan]} · active until ${fd(k.paid_until)}</div>`:'<div class="tag" style="color:#f59e0b;margin-top:8px">Card not active</div>')}
+ ${ok?`<button class="b" style="width:100%;margin-top:10px" onclick="${k.card_active?`card('${k.id}')`:`openPay('${k.id}')`}">${k.card_active?'Show student card':'Activate card'}</button>`:''}
+ <div style="display:flex;gap:18px;margin-top:10px;font-size:13px;font-weight:600"><a ${lk} onclick="edit('${k.id}')">Settings</a>${ok&&k.card_active?`<a ${lk} onclick="openPay('${k.id}')">Renew</a>`:''}</div></div>`}).join('')||'<div class="row mut">No children yet. Tap "Add child".</div>'}
 function openAdd(){school=null;pickedName='';['aSch','aN','aS','aI','aG'].forEach(i=>$(i).value='');$('aRes').innerHTML='';show('mAdd')}
 let st,pickedName='';function schSearch(){if(school&&$('aSch').value.trim()===pickedName)return;school=null;pickedName='';clearTimeout(st);st=setTimeout(async()=>{const q=$('aSch').value.trim();if(q.length<2){$('aRes').innerHTML='';return}
  const d=await api('/api/schools/search',{q});$('aRes').innerHTML=(d.schools||[]).map(s=>`<div class="sr" onclick="pick('${esc(s.school_code)}','${esc(s.school_name)}')">${esc(s.school_name)} <span class="mut">(${esc(s.school_code)})</span></div>`).join('')||'<p class="mut">No school found. Ask the school to register as a station.</p>'},300)}
@@ -192,7 +204,7 @@ async function addKid(){
  if(d.status!=='success')return alert(d.message||'Could not save.');hide('mAdd');await loadKids();alert('Saved. Safe Drive staff at the school must confirm your child before you can pay for the card.')}
 let cardKid=null,cardTimer=null,wake=null;
 async function card(id){const k=kids.find(x=>x.id===id);if(!k)return;if(k.verify_status!=='verified')return alert('The school has not confirmed your child yet.');
- if(!k.card_active){openPay(k.id);return}const ph=k.verified_photo||k.photo;if(!ph)return alert('Add your child\'s photo in Settings first.');
+ if(!k.card_active){openPay(k.id);return}const ph=k.photo;if(!ph)return alert('Add your child\'s photo in Settings first.');
  cardKid=k;$('cI').src=ph;$('cN').textContent=k.name+' '+k.surname;$('cS').textContent=(k.school_name||'')+' · Grade '+(k.grade||'-');show('mCard');
  await liveCode();cardTimer=setInterval(liveCode,25000);try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
 async function liveCode(){const d=await api('/api/cards/live',{child_id:cardKid.id});if(d.status!=='success'){closeCard();return alert(d.message||'Card not available.')}
@@ -219,16 +231,20 @@ async function saveKid(){const b={id:cur.id,grade:$('eG').value,tracker_device_i
  hide('mEdit');loadKids()}
 async function delKid(){if(!confirm('Remove this child and their history?'))return;await api('/api/children/delete',{id:cur.id});hide('mEdit');loadKids()}
 /* ---- map (full screen, satellite): children + family ---- */
-let sat,street,fitted=false,pins={},locs={},fam=[],geo={},me=null,meMark=null,wid=null,route=null,selKey=null;
+let sat,street,fitted=false,pins={},locs={},fam=[],geo={},me=null,meMark=null,wid=null,route=null,selKey=null,trailLine=null,zoneLayers=[],zoneMode=false,zonePt=null,zonePrev=null;
 const img=(p,n)=>esc(p||'https://ui-avatars.com/api/?background=22c55e&color=fff&size=128&name='+encodeURIComponent(n||'?'));
 function hereFor(t){if(!t)return'Live';const m=Math.max(0,Math.floor((Date.now()-new Date(t))/60000)),h=Math.floor(m/60);return 'here for '+(h?h+' hrs, '+(m%60)+' min':m+' min')}
+function ago(t){const m=Math.max(0,Math.floor((Date.now()-new Date(t))/60000));return m<1?'just now':m<60?m+' min ago':Math.floor(m/60)+' hrs ago'}
+const fresh=l=>l&&Date.now()-new Date(l.updated_at)<600000;
+function mvTxt(l){if(!fresh(l)||l.speed==null)return'';const s=l.speed;return s<1.5?'📍 Staying here':s<7?'🚶 Walking · '+Math.round(s)+' km/h':s<20?'🏃 Moving · '+Math.round(s)+' km/h':'🚗 Driving · '+Math.round(s)+' km/h'}
+function bubTxt(l){return fresh(l)&&l.speed!=null&&l.speed>=1.5?(l.speed<7?'🚶 ':l.speed<20?'🏃 ':'🚗 ')+Math.round(l.speed)+' km/h':hereFor(l.stay_since)}
 function dist(a,b,c,d){const R=6371e3,q=Math.PI/180,x=Math.sin((c-a)*q/2)**2+Math.cos(a*q)*Math.cos(c*q)*Math.sin((d-b)*q/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 const fmtD=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
+const meIcon=()=>L.divIcon({html:`<div class="pin me"><img src="${img(PROF.photo,NAME)}"></div>`,className:'',iconSize:[46,46],iconAnchor:[23,23]});
 function items(){return [...kids.map(k=>({key:'c:'+k.id,name:k.name,photo:k.photo,loc:locs[k.id],sub:'child',note:'Link a tracker in the child settings'})),
  ...fam.map(f=>({key:f.key,name:f.name,photo:f.photo,loc:f.location,sub:f.kind==='tracker'?'tracker':'family',note:f.note||(f.kind==='tracker'?'Waiting for the tracker signal':'Waiting for their phone')}))]}
 function watchMe(){if(wid!==null||!navigator.geolocation)return;wid=navigator.geolocation.watchPosition(p=>{me=[p.coords.latitude,p.coords.longitude];
- const ic=L.divIcon({html:'<div class="medot"></div>',className:'',iconSize:[22,22],iconAnchor:[11,11]});
- if(meMark)meMark.setLatLng(me);else meMark=L.marker(me,{icon:ic,zIndexOffset:900}).addTo(map);drawRoute();renderSheet()},()=>{},{enableHighAccuracy:true,maximumAge:5000})}
+ if(meMark)meMark.setLatLng(me);else meMark=L.marker(me,{icon:meIcon(),zIndexOffset:900}).addTo(map);drawRoute();renderSheet()},()=>{},{enableHighAccuracy:true,maximumAge:5000})}
 function stopMap(){clearInterval(poll);if(wid!==null){navigator.geolocation.clearWatch(wid);wid=null}}
 async function openMap(){document.querySelectorAll('.vw').forEach(e=>e.classList.remove('on'));
  if(!kids.length){const d=await api('/api/children/list');kids=d.children||[]}
@@ -236,45 +252,62 @@ async function openMap(){document.querySelectorAll('.vw').forEach(e=>e.classList
  if(!map){map=L.map('map',{zoomControl:false,attributionControl:false}).setView([-23.9,29.45],13);
   sat=L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}),
    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]).addTo(map);
-  street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19})}
- setTimeout(()=>map.invalidateSize(),150);watchMe();refresh();clearInterval(poll);poll=setInterval(refresh,15000)}
+  street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19});
+  map.on('click',e=>{if(!zoneMode)return;cancelZone();zonePt=e.latlng;$('zC').innerHTML='<option value="all">All my children</option>'+kids.map(k=>`<option value="${k.id}">${esc(k.name)}</option>`).join('');$('zN').value='';drawPrev();show('mZone')})}
+ setTimeout(()=>map.invalidateSize(),150);watchMe();loadZones();refresh();clearInterval(poll);poll=setInterval(refresh,15000)}
 async function refresh(){const r=await Promise.all([Promise.all(kids.map(async k=>{const d=await api('/api/parent/get_child_location',{child_id:k.id});locs[k.id]=d.location||null})),api('/api/family/map')]);fam=(r[1]&&r[1].people)||[];
  const live=new Set();items().forEach(it=>{const l=it.loc;if(!l)return;live.add(it.key);const ll=[l.latitude,l.longitude],ring=it.sub==='child'?'#fff':'#60a5fa';
-  const ic=L.divIcon({html:`<div class="pin"><img style="border-color:${ring}" src="${img(it.photo,it.name)}"><div class="bub">${esc(it.name.split(' ')[0])} · ${hereFor(l.stay_since)}</div></div>`,className:'',iconSize:[60,60],iconAnchor:[30,30]});
+  const ic=L.divIcon({html:`<div class="pin"><img style="border-color:${ring}" src="${img(it.photo,it.name)}"><div class="bub">${esc(it.name.split(' ')[0])} · ${bubTxt(l)}</div></div>`,className:'',iconSize:[60,60],iconAnchor:[30,30]});
   if(pins[it.key])pins[it.key].setLatLng(ll).setIcon(ic);else pins[it.key]=L.marker(ll,{icon:ic}).addTo(map)});
  Object.keys(pins).forEach(k=>{if(!live.has(k)){map.removeLayer(pins[k]);delete pins[k]}});
  const v=$('msel').value;$('msel').innerHTML='<option value="">Everyone</option>'+items().map(it=>`<option value="${it.key}">${esc(it.name)}</option>`).join('');$('msel').value=v;
- if(!fitted&&(me||live.size)){fitAll();fitted=true}drawRoute();renderSheet()}
+ if(!fitted&&(me||live.size)){fitAll();fitted=true}drawRoute();renderSheet();if(selKey)loadTrail(selKey)}
 function fitAll(){const p=items().filter(i=>i.loc).map(i=>[i.loc.latitude,i.loc.longitude]);if(me)p.push(me);if(!p.length)return;p.length>1?map.fitBounds(p,{padding:[90,90],maxZoom:16}):map.setView(p[0],16)}
 function centerMe(){me?map.setView(me,17):alert('Allow location access to see where you are.')}
 function drawRoute(){if(route){map.removeLayer(route);route=null}const it=selKey&&items().find(i=>i.key===selKey);if(me&&it&&it.loc)route=L.polyline([me,[it.loc.latitude,it.loc.longitude]],{color:'#3b82f6',weight:4,dashArray:'8 10'}).addTo(map)}
+async function loadTrail(key){const d=key?await api('/api/trail',{key,hours:4}):{};if(trailLine){map.removeLayer(trailLine);trailLine=null}const p=(d.points||[]).map(x=>[x.lat,x.lng]);if(p.length>1&&selKey===key)trailLine=L.polyline(p,{color:'#f59e0b',weight:5,opacity:.95}).addTo(map)}
 function layerToggle(){if(map.hasLayer(sat)){map.removeLayer(sat);street.addTo(map)}else{map.removeLayer(street);sat.addTo(map)}}
-function focusKey(k){selKey=k;const it=items().find(i=>i.key===k);if(it&&it.loc)map.setView([it.loc.latitude,it.loc.longitude],17);$('msel').value=k;drawRoute()}
-function pickKid(){const v=$('msel').value;if(v)focusKey(v);else{selKey=null;drawRoute();fitAll()}}
+function focusKey(k){selKey=k;const it=items().find(i=>i.key===k);if(it&&it.loc)map.setView([it.loc.latitude,it.loc.longitude],16);$('msel').value=k;drawRoute();loadTrail(k)}
+function pickKid(){const v=$('msel').value;if(v)focusKey(v);else{selKey=null;drawRoute();loadTrail(null);fitAll()}}
 function dirTo(k){const it=items().find(i=>i.key===k);if(it&&it.loc)window.open(`https://www.google.com/maps/dir/?api=1&destination=${it.loc.latitude},${it.loc.longitude}&travelmode=driving`,'_blank')}
 async function place(l){const key=l.latitude.toFixed(3)+','+l.longitude.toFixed(3);if(geo[key])return geo[key];
  try{const a=(await(await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=17&lat=${l.latitude}&lon=${l.longitude}`)).json()).address||{};geo[key]=a.road||a.neighbourhood||a.suburb||a.village||a.town||'this area'}catch(e){geo[key]='this area'}return geo[key]}
-function renderSheet(){const L2=items();$('sheetList').innerHTML=L2.map(it=>{const l=it.loc,away=me&&l?fmtD(dist(me[0],me[1],l.latitude,l.longitude))+' away · ':'';
+function renderSheet(){const L2=items();$('sheetList').innerHTML=L2.map(it=>{const l=it.loc,away=me&&l?fmtD(dist(me[0],me[1],l.latitude,l.longitude))+' away':'';
  return `<div class="kc" onclick="focusKey('${it.key}')"><div class="kp"><img src="${img(it.photo,it.name)}">${l&&l.battery!=null?`<span class="bt">🔋 ${l.battery}%</span>`:''}</div>
- <div style="min-width:0;flex:1"><b>${esc(it.name)}</b>${it.sub!=='child'?` <span class="tag">${it.sub==='tracker'?'TRACKER':'FAMILY'}</span>`:''}<div class="mut" id="pl-${it.key}">${l?'Locating...':esc(it.note)}</div>
- <div class="mut">${l?away+'Since '+new Date(l.stay_since||l.updated_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):''}</div></div>
- ${l?`<button class="b dir" onclick="event.stopPropagation();dirTo('${it.key}')">Directions</button>`:''}</div>`}).join('')||'<p class="mut">Add a child or start a family circle first.</p>';
- L2.forEach(async it=>{if(it.loc){const pl=await place(it.loc),e=$('pl-'+it.key);if(e)e.textContent='Near '+pl}})}
+ <div style="min-width:0;flex:1"><b>${esc(it.name)}</b>${it.sub!=='child'?` <span class="tag">${it.sub==='tracker'?'TRACKER':'FAMILY'}</span>`:''}
+ <div class="mut" id="pl-${it.key}">${l?'Locating...':esc(it.note)}</div>
+ ${l?`<div style="font-size:13px;font-weight:700">${fresh(l)?(mvTxt(l)||hereFor(l.stay_since)):'Last seen '+ago(l.updated_at)}</div>`:''}
+ ${l&&l.left_at?`<div class="mut" id="lf-${it.key}">Left a place ${ago(l.left_at)}</div>`:''}
+ <div class="mut">${away}</div></div>${l?`<button class="b dir" onclick="event.stopPropagation();dirTo('${it.key}')">Directions</button>`:''}</div>`}).join('')||'<p class="mut">Add a child or start a family circle first.</p>';
+ L2.forEach(async it=>{const l=it.loc;if(!l)return;place(l).then(p=>{const e=$('pl-'+it.key);if(e)e.textContent='Near '+p});
+  if(l.left_at&&l.left_lat!=null)place({latitude:l.left_lat,longitude:l.left_lng}).then(p=>{const e=$('lf-'+it.key);if(e)e.textContent='Left '+p+' · '+ago(l.left_at)})})}
+/* ---- no-go zones drawn on the map ---- */
+async function loadZones(){const d=await api('/api/zones/list');zoneLayers.forEach(z=>map.removeLayer(z));
+ zoneLayers=(d.zones||[]).map(z=>{const k=kids.find(x=>x.id===z.child_id);return L.circle([z.lat,z.lng],{radius:z.radius,color:'#ef4444',weight:2,dashArray:'6 6',fillOpacity:.15}).addTo(map).bindPopup(`<b>⛔ ${esc(z.name)}</b><br>${esc(k?k.name:'')}<br><button onclick="delZone('${z.id}')" style="margin-top:6px;padding:6px 10px">Delete zone</button>`)})}
+async function delZone(id){if(!confirm('Delete this zone?'))return;await api('/api/zones/delete',{id});map.closePopup();loadZones()}
+function startZone(){if(!kids.length)return alert('Add a child first.');zoneMode=true;$('mHint').style.display='block';$('mHint').textContent='Tap the map where the no-go zone should be (tap here to cancel)'}
+function cancelZone(){zoneMode=false;$('mHint').style.display='none'}
+function drawPrev(){if(!zonePt)return;if(zonePrev)map.removeLayer(zonePrev);zonePrev=L.circle(zonePt,{radius:+$('zR').value,color:'#ef4444',weight:2,fillOpacity:.25}).addTo(map)}
+function closeZone(){hide('mZone');if(zonePrev){map.removeLayer(zonePrev);zonePrev=null}}
+async function saveZone(){const v=$('zC').value,ids=v==='all'?kids.map(k=>k.id):[v];const d=await api('/api/zones/add',{child_ids:ids,name:$('zN').value||'No-go zone',lat:zonePt.lat,lng:zonePt.lng,radius:+$('zR').value});
+ if(d.status!=='success')return alert(d.message||'Could not save.');closeZone();loadZones()}
 /* ---- family circle ---- */
 let FAM=[],TP=50,shWid=null,lastPing=0;
 function startShare(){if(shWid!==null||!navigator.geolocation)return;shWid=navigator.geolocation.watchPosition(async p=>{const n=Date.now();if(n-lastPing<30000)return;lastPing=n;let bat=null;
  try{bat=Math.round((await navigator.getBattery()).level*100)}catch(e){}api('/api/family/ping',{lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,speed:p.coords.speed,battery:bat})},()=>{},{enableHighAccuracy:true,maximumAge:10000})}
 function stopShare(){if(shWid!==null){navigator.geolocation.clearWatch(shWid);shWid=null}}
 async function famLoad(){const d=await api('/api/family/mine');FAM=d.families||[];TP=d.tracker_price||50;const sh=FAM.some(f=>f.my_share);sh?startShare():stopShare();
- $('famBanner').innerHTML=sh?'<div class="row" style="background:rgba(37,211,102,.12)">📍 Your live location is shared with your family while this page is open. Keep it open on your phone.</div>':'';
- $('famBody').innerHTML=FAM.map(f=>`<div class="ttl">${esc(f.name)}<span class="tag">Code ${esc(f.invite_code)}</span></div><div class="row">
- <div class="mut" style="margin-bottom:8px">Give this code to people you trust. They need their own Safe Drive account.</div>
- ${f.members.map(m=>`<div class="pa"><img class="ava" src="${img(m.photo,m.name)}"><span>${esc(m.name)}${m.username===ME?' (you)':''} ${m.role==='admin'?'<b class="tag">ADMIN</b>':''}<br><small class="mut">${m.share_location?'Sharing location':'Not sharing'}</small></span>${f.my_role==='admin'&&m.username!==ME?`<button class="b d" onclick="famRemove('${f.id}','${esc(m.username)}')">Remove</button>`:''}</div>`).join('')}
- <div class="g2"><button class="b ${f.my_share?'g':''}" onclick="famShare('${f.id}',${!f.my_share})">${f.my_share?'Pause my location':'Share my location'}</button><button class="b g" onclick="go('map')">View map</button></div>
+ $('famBanner').innerHTML=sh?'<div class="row" style="background:rgba(37,211,102,.12)">📍 You are sharing your location. Keep this page open on your phone.</div>':'';
+ $('famBody').innerHTML=FAM.map(f=>`<div class="row"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">${esc(f.name)}</b><span class="tag">Code ${esc(f.invite_code)}</span></div>
+ <div style="display:flex;gap:14px;margin:14px 0;overflow-x:auto">${f.members.map(m=>`<div style="text-align:center;flex:none"><img class="ava" style="width:54px;height:54px" src="${img(m.photo,m.name)}"><div style="font-size:11px;margin-top:3px">${esc((m.name||'').split(' ')[0])}</div><div style="font-size:10px;color:${m.share_location?'#25D366':'#8696a0'}">${m.share_location?'sharing':'paused'}</div></div>`).join('')}</div>
+ <div class="g2"><button class="b" onclick="go('map')">See on map</button><button class="b ${f.my_share?'g':''}" onclick="famShare('${f.id}',${!f.my_share})">${f.my_share?'Pause sharing':'Start sharing'}</button></div>
+ <details style="margin-top:12px"><summary style="cursor:pointer;color:var(--ac);font-weight:600;font-size:14px">Manage this family</summary>
+ <div class="mut" style="margin:8px 0;text-align:left">Give the code to people you trust. They need their own Safe Drive account.</div>
+ ${f.members.map(m=>`<div class="pa"><img class="ava" src="${img(m.photo,m.name)}"><span>${esc(m.name)}${m.username===ME?' (you)':''} ${m.role==='admin'?'<b class="tag">ADMIN</b>':''}</span>${f.my_role==='admin'&&m.username!==ME?`<button class="b d" onclick="famRemove('${f.id}','${esc(m.username)}')">Remove</button>`:''}</div>`).join('')}
  <div class="ttl" style="padding:14px 0 6px">Trackers (R${TP} per month each)</div>
  ${f.trackers.map(t=>`<div class="pa"><span>${esc(t.name)}<br><small class="mut">ID ${esc(t.tracker_device_id)} · ${t.active?'active until '+fd(t.paid_until):'not active'}</small></span><button class="b" onclick="payTracker('${t.id}')">${t.active?'Renew':'Activate'}</button><button class="b d" onclick="famTrDel('${t.id}')">✕</button></div>`).join('')||'<div class="mut">No trackers yet.</div>'}
  <input id="tn-${f.id}" placeholder="Name, e.g. Gogo" style="margin-top:10px"><input id="ti-${f.id}" placeholder="Tracker ID printed on the device"><button class="b g" style="width:100%" onclick="famTrAdd('${f.id}')">Add tracker</button>
- <button class="b d" style="width:100%;margin-top:10px" onclick="famLeave('${f.id}')">Leave this family</button></div>`).join('')}
+ <button class="b d" style="width:100%;margin-top:10px" onclick="famLeave('${f.id}')">Leave this family</button></details></div>`).join('')||'<div class="row mut">You are not in a family yet. Open "Create or join a family" below.</div>'}
 async function famCreate(){const d=await api('/api/family/create',{name:$('fN').value});if(d.status!=='success')return alert(d.message||'Could not create.');$('fN').value='';famLoad()}
 async function famJoin(){const d=await api('/api/family/join',{code:$('fC').value,agreed:$('fA').checked});if(d.status!=='success')return alert(d.message||'Could not join.');$('fC').value='';$('fA').checked=false;famLoad()}
 async function famShare(id,share){await api('/api/family/share',{family_id:id,share});famLoad()}
@@ -342,10 +375,10 @@ function avUrl(){return PROF.photo||'https://ui-avatars.com/api/?background=22c5
 function applyChatBg(){const l=document.documentElement.classList.contains('light'),o=l?'rgba(239,234,226,.3)':'rgba(11,20,26,.55)',m=$('msgs');
  m.style.backgroundImage=PROF.chat_bg?`linear-gradient(${o},${o}),url('${PROF.chat_bg}')`:'none';m.style.backgroundSize='cover';m.style.backgroundPosition='center'}
 function applyProf(){const im=`<img src="${esc(avUrl())}" onerror="this.src='https://ui-avatars.com/api/?background=22c55e&color=fff&name='+encodeURIComponent(NAME)" style="width:100%;height:100%;border-radius:50%;object-fit:cover">`;$('av').innerHTML=im;$('dav').innerHTML=im;$('pvav').src=avUrl();
- $('hero').style.backgroundImage=PROF.wallpaper?`linear-gradient(transparent 35%,rgba(0,0,0,.65)),url('${PROF.wallpaper}')`:'linear-gradient(135deg,#052e16,#0f172a)';applyChatBg()}
+ $('hero').style.backgroundImage=PROF.wallpaper?`linear-gradient(transparent 35%,rgba(0,0,0,.65)),url('${PROF.wallpaper}')`:'linear-gradient(135deg,#052e16,#0f172a)';applyChatBg();if(meMark)meMark.setIcon(meIcon())}
 async function upl(inp,url,kind){const f=inp.files[0];if(!f)return;const fd=new FormData();fd.append(kind?'file':'photo',f);if(kind)fd.append('kind',kind);
  const r=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+tok},body:fd}),d=await r.json().catch(()=>({}));inp.value='';if(d.status!=='success')return alert(d.message||'Upload failed.');loadProf()}
 async function resetBg(kind){await api('/api/profile/delete_wallpaper',{kind});loadProf()}
 loadProf();famLoad();
-if(!kids.length)api('/api/children/list').then(d=>kids=d.children||[]);loadLog(1);
+if(!kids.length)api('/api/children/list').then(d=>kids=d.children||[]);loadLog(1);go('map');
 </script></body></html>
