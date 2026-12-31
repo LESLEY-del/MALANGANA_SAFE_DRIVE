@@ -29,9 +29,14 @@ input{width:calc(100% - 32px);margin:0 16px 12px;background:#2a3942;border:0;col
 
 <div class="vw on" id="v-scan"><div id="reader"></div>
 <div id="seg"><button data-m="ARRIVED" class="on">Arriving</button><button data-m="DISMISSED">Leaving</button></div>
+<div id="pp" style="display:none;position:absolute;z-index:7;left:0;right:0;bottom:0;background:rgba(11,20,26,.95);padding:16px 16px 26px;border-radius:20px 20px 0 0">
+ <div style="display:flex;gap:14px;align-items:center"><img id="ppi" style="width:92px;height:92px;border-radius:14px;object-fit:cover;background:#2a3942"><div><b id="ppn" style="font-size:20px"></b><div id="pps" style="color:#8696a0;font-size:13px"></div></div></div>
+ <div style="margin:14px 0 4px;font-weight:700;text-align:center">Point the camera at the child, then take the photo</div>
+ <button class="b" id="ppb" style="background:#22c55e;color:#02120a;font-size:17px" onclick="takePhoto()">📷 Take photo and record</button>
+ <button class="b" style="background:#2a3942" onclick="cancelScan()">Cancel</button></div>
 <div id="cnt"></div><button id="flip" onclick="flip()">⟲</button><div id="toast"></div></div>
 <div class="vw" id="v-today"><div id="tl"></div></div>
-<div class="vw" id="v-pending"><div id="pdl"></div><input type="file" id="vf" accept="image/*" capture="user" hidden></div>
+<div class="vw" id="v-pending"><div id="pdl"></div><input type="file" id="vf" accept="image/*" capture="environment" hidden></div>
 <div class="vw" id="v-roster"><input id="q" placeholder="Search learner or grade" oninput="drawRoster()"><div id="rl"></div></div>
 
 <div class="md" id="mMenu"><div class="mb"><h3>School station</h3>
@@ -69,11 +74,18 @@ async function flip(){facing=facing==='user'?'environment':'user';localStorage.s
 function snap(){const v=vidEl||document.querySelector('#reader video');if(!v||!v.videoWidth)return null;const w=Math.min(v.videoWidth,640),h=Math.round(w*v.videoHeight/v.videoWidth),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);return c.toDataURL('image/jpeg',.7)}
 function beep(f){try{const a=new AudioContext(),o=a.createOscillator();o.frequency.value=f;o.connect(a.destination);o.start();o.stop(a.currentTime+.12)}catch(e){}}
 let tt;function toast(a,c,b,p){const t=$('toast');t.className='on '+c;t.innerHTML=(p?`<img src="${esc(p)}" style="width:110px;height:110px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 8px;border:3px solid #fff">`:'')+esc(a)+(b?`<small>${esc(b)}</small>`:'');clearTimeout(tt);tt=setTimeout(()=>t.className='',p?3200:(c==='no'?3500:1600))}
-async function onScan(code){const now=Date.now();if(busy||(recent[code]&&now-recent[code]<8000))return;busy=true;recent[code]=now;
- try{const d=await api('/api/principal/scan_attendance',{qr_token:code,status:mode,photo:snap()});
-  if(d.status==='success'){n++;$('cnt').textContent=n+' scanned';toast(d.student_name,'ok',d.attendance_status==='ARRIVED'?'Arrived. Parent notified.':'Dismissed. Parent notified.',d.child_photo);beep(880)}
-  else{toast(d.message||'Scan failed','no');beep(220)}}catch(e){toast('Network error','no')}
+let pend=null;
+async function onScan(code){const now=Date.now();if(busy||pend||(recent[code]&&now-recent[code]<8000))return;busy=true;recent[code]=now;
+ let d;try{d=await api('/api/station/lookup',{qr_token:code})}catch(e){d={}}
+ if(d.status!=='success'){toast(d.message||'Scan failed','no');beep(220);setTimeout(()=>busy=false,900);return}
+ pend={code};const c=d.child;$('ppi').src=c.photo||'';$('ppn').textContent=c.name+' '+c.surname;$('pps').textContent='Grade '+(c.grade||'-')+' · registered photo. Check it is the same child.';$('pp').style.display='block';beep(880)}
+async function takePhoto(){const photo=snap();if(!photo)return toast('Camera is not ready','no');$('ppb').disabled=true;
+ let d;try{d=await api('/api/principal/scan_attendance',{qr_token:pend.code,status:mode,photo})}catch(e){d={}}
+ $('ppb').disabled=false;$('pp').style.display='none';pend=null;
+ if(d.status==='success'){n++;$('cnt').textContent=n+' scanned';toast(d.student_name,'ok',d.note||(d.attendance_status==='ARRIVED'?'Arrived. Parent notified.':'Dismissed. Parent notified.'),d.child_photo);beep(880)}
+ else{toast(d.message||'Could not record','no');beep(220)}
  setTimeout(()=>busy=false,900)}
+function cancelScan(){pend=null;$('pp').style.display='none';busy=false}
 /* lists */
 async function loadToday(){const d=await api('/api/station/logs');$('tl').innerHTML=(d.logs||[]).map(x=>`<div class="row">${x.photo_url?`<img src="${esc(x.photo_url)}">`:'<img>'}<div><b>${esc(x.child_name)}</b><small>${new Date(x.timestamp).toLocaleString()}</small></div><span class="tag">${esc(x.status)}</span></div>`).join('')||'<div class="mut">No scans yet.</div>'}
 async function loadRoster(){const d=await api('/api/station/roster');roster=d.children||[];drawRoster()}
@@ -83,7 +95,7 @@ async function schoolOut(){if(!confirm('Tell every parent that school is out?'))
 let vid=null;
 async function loadPending(){const d=await api('/api/station/pending');$('pdl').innerHTML=(d.children||[]).map(c=>`<div class="row"><img src="${esc(c.photo||'https://ui-avatars.com/api/?background=334155&color=fff&name='+encodeURIComponent(c.name))}"><div><b>${esc(c.name)} ${esc(c.surname)}</b><small>Grade ${esc(c.grade||'-')} · ID ends ${esc(c.id_last4||'?')}</small><small>Parent: ${esc((c.parent||{}).name||c.parent_username)}</small></div>
  <div style="display:flex;flex-direction:column;gap:6px"><button class="b" style="margin:0;background:#22c55e;color:#02120a" onclick="verify('${c.id}')">Verify</button><button class="b r" style="margin:0" onclick="decline('${c.id}')">Decline</button></div></div>`).join('')||'<div class="mut">No learners waiting.</div>'}
-function verify(id){vid=id;$('vf').click()}
+function verify(id){if(!confirm('Take a clear photo of the LEARNER (not yourself). The learner must be in front of you.'))return;vid=id;$('vf').click()}
 function shrink(f){return new Promise(r=>{const i=new Image();i.onload=()=>{const w=Math.min(640,i.width),h=Math.round(i.height*w/i.width),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(i,0,0,w,h);r(c.toDataURL('image/jpeg',.75))};i.src=URL.createObjectURL(f)})}
 $('vf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const photo=await shrink(f);const d=await api('/api/station/verify',{child_id:vid,approve:true,photo});e.target.value='';alert(d.status==='success'?'Learner confirmed. The parent was told.':(d.message||'Failed'));loadPending()}
 async function decline(id){if(!confirm('Decline? Only decline if this child is NOT a learner at this school.'))return;await api('/api/station/verify',{child_id:id,approve:false});loadPending()}
